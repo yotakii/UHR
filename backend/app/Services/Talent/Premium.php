@@ -183,6 +183,9 @@ class Premium
             'intro.expire_days' => ['required', 'integer', 'between:1,60'], 'intro.remind_hours' => ['required', 'integer', 'between:0,240'],
             'intro.block_days' => ['required', 'integer', 'between:0,365'], 'intro.salary_ratio' => ['required', 'numeric', 'between:0,10'],
             'intro.daily_views' => ['required', 'integer', 'between:1,10000'], 'intro.daily_intros' => ['required', 'integer', 'between:1,1000'], 'intro.open_registration' => ['required', 'boolean'],
+            'commission.fee_model' => ['required', Rule::in(['percent', 'fixed'])], 'commission.fee_value' => ['required', 'numeric', 'min:0'], 'commission.cap' => ['nullable', 'numeric', 'min:0'],
+            'commission.currency' => ['required', 'regex:/^[A-Z]{3}$/'], 'commission.protection_days' => ['required', 'integer', 'between:0,730'], 'commission.guarantee_days' => ['required', 'integer', 'between:0,365'],
+            'commission.payment_days' => ['required', 'integer', 'between:0,180'],
             'match.skills' => ['required', 'integer', 'between:0,100'], 'match.role' => ['required', 'integer', 'between:0,100'], 'match.degree' => ['required', 'integer', 'between:0,100'],
             'match.place' => ['required', 'integer', 'between:0,100'], 'match.languages' => ['required', 'integer', 'between:0,100'],
             'premium.bank.iban' => ['nullable', 'string', 'max:40'], 'premium.bank.note_ar' => ['nullable', 'string', 'max:500'], 'premium.bank.note_en' => ['nullable', 'string', 'max:500'],
@@ -193,6 +196,9 @@ class Premium
         $cfg['intro'] = ['expire_days' => (int) $d['intro']['expire_days'], 'remind_hours' => (int) $d['intro']['remind_hours'], 'block_days' => (int) $d['intro']['block_days'],
             'salary_ratio' => (float) $d['intro']['salary_ratio'], 'daily_views' => (int) $d['intro']['daily_views'], 'daily_intros' => (int) $d['intro']['daily_intros'], 'open_registration' => (bool) $d['intro']['open_registration']];
         $cfg['match'] = array_map('intval', $d['match']);
+        $c = $d['commission'];
+        $cfg['commission'] = ['fee_model' => $c['fee_model'], 'fee_value' => (float) $c['fee_value'], 'cap' => (float) ($c['cap'] ?? 0), 'currency' => $c['currency'],
+            'protection_days' => (int) $c['protection_days'], 'guarantee_days' => (int) $c['guarantee_days'], 'payment_days' => (int) $c['payment_days']];
         $cfg['enabled'] = (bool) $d['enabled']; $cfg['min_age'] = (int) $d['min_age']; $cfg['publish_min'] = (int) $d['publish_min'];
         $cfg['skills'] = array_values(array_unique(array_filter(array_map('trim', $d['skills']))));
         $cfg['premium']['enabled'] = (bool) $d['premium']['enabled']; $cfg['premium']['remind_days'] = (int) $d['premium']['remind_days'];

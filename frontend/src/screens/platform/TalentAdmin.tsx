@@ -5,11 +5,12 @@ import { setQuery, useRoute } from '../../lib/router'
 import { ApiError } from '../../lib/api'
 import { fileUrl } from '../../lib/console'
 import { EmployerReqs, LedgerView } from './TalentEmployersAdmin'
+import { Agreements, Commissions } from './TalentCommissions'
 import { PREMIUM_STATUS, usePremiumDecide, usePremiumRevoke, useSaveTalentCfg, useTalentAdmin, useTalentCfg, useTalentQr, type PremiumRequest, type TalentCfg } from '../../lib/talent'
 import { Badge, Btn, Empty, Field, Modal, PageHead, Panel, Progress, Tabs, toast } from '../../ui/kit'
 import { DecisionDialog } from '../../ui/decision'
 
-type Tab = 'requests' | 'profiles' | 'employers' | 'ledger' | 'settings'
+type Tab = 'requests' | 'profiles' | 'employers' | 'commissions' | 'agreements' | 'ledger' | 'settings'
 
 /** لوحة المنصة «UHR TALENT»: تثبيت دفعات الظهور المميّز يدوياً، الملفات (المميّزون أولاً)، والإعدادات */
 export function TalentAdmin() {
@@ -29,7 +30,7 @@ export function TalentAdmin() {
       <Kpi label={L('منشورة', 'Published')} value={c?.published} />
       <Kpi label={L('مميّزة الآن', 'Featured now')} value={c?.premium} tone="brass" sub={c && Object.keys(c.paid_month).length ? <>{L('مثبَّت هذا الشهر:', 'Confirmed this month:')} {Object.entries(c.paid_month).map(([k, v]) => <span key={k} className="num ltr ms-1">{Number(v).toLocaleString('en')} {k}</span>)}</> : undefined} />
     </div>
-    <Tabs value={tab} onChange={v => setQuery({ tab: v === 'requests' ? undefined : v })} tabs={[{ v: 'requests', label: L('طلبات الظهور المميّز', 'Featured requests'), count: c?.pending }, { v: 'profiles', label: L('الملفات', 'Profiles') }, { v: 'employers', label: L('جهات التوظيف', 'Employers') }, { v: 'ledger', label: L('سجل التعارف', 'Introduction log') }, { v: 'settings', label: L('الإعدادات', 'Settings') }]} />
+    <Tabs value={tab} onChange={v => setQuery({ tab: v === 'requests' ? undefined : v })} tabs={[{ v: 'requests', label: L('طلبات الظهور المميّز', 'Featured requests'), count: c?.pending }, { v: 'profiles', label: L('الملفات', 'Profiles') }, { v: 'employers', label: L('جهات التوظيف', 'Employers') }, { v: 'commissions', label: L('التوظيفات والعمولات', 'Placements & fees') }, { v: 'agreements', label: L('الاتفاقيات', 'Agreements') }, { v: 'ledger', label: L('سجل التعارف', 'Introduction log') }, { v: 'settings', label: L('الإعدادات', 'Settings') }]} />
     {(tab === 'requests' || tab === 'profiles') && <div className="flex flex-wrap gap-2 items-center">
       <label className="relative flex-1 min-w-[220px] max-w-md"><Search size={15} className="absolute top-1/2 -translate-y-1/2 start-3 text-ink-3" />
         <input className="field ps-9" value={q} onChange={e => setQ(e.target.value)} placeholder={L('اسم، بريد، جوال أو رقم الحوالة', 'Name, email, mobile or transfer reference')} /></label>
@@ -42,6 +43,8 @@ export function TalentAdmin() {
     {tab === 'profiles' && data && <Profiles rows={data.profiles} govs={data.governorates} />}
     {tab === 'employers' && <EmployerReqs />}
     {tab === 'ledger' && <LedgerView />}
+    {tab === 'commissions' && <Commissions />}
+    {tab === 'agreements' && <Agreements />}
     {tab === 'settings' && <Settings />}
   </div>
 }
@@ -191,6 +194,14 @@ function Settings() {
         <Field key={k} label={t}><input type="number" min={0} max={100} className="field num" value={v.match[k]} onChange={e => setV({ ...v, match: { ...v.match, [k]: Number(e.target.value) } })} /></Field>)}</div>
       {err?.field('match') && <div className="text-[13px] text-danger mt-2">{err.field('match')}</div>}
       <p className="text-[12px] text-ink-3 mt-2">{L('الجنس والعمر والجنسية والصورة والاسم لا تدخل في الملاءمة، والاشتراك المميّز لا يغيّرها.', 'Gender, age, nationality, photo and name never enter the fit, and featured status does not change it.')}</p>
+    </Panel>
+    <Panel title={L('الاتفاقية الافتراضية لجهات التوظيف', 'Default employer agreement')} sub={L('تُطبَّق على كل جهة ليس لها اتفاقية مخصّصة، ونسخة منها تُحفظ مع كل توظيف. لا رسوم على الباحث عن عمل.', 'Applies to every employer without a custom agreement; a copy is kept with each placement. Job seekers are never charged.')}>
+      <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(170px,1fr))]">
+        <Field label={L('نموذج الرسم', 'Fee model')}><select className="field" value={v.commission.fee_model} onChange={e => setV({ ...v, commission: { ...v.commission, fee_model: e.target.value as 'percent' } })}><option value="percent">{L('نسبة من الراتب السنوي', '% of annual salary')}</option><option value="fixed">{L('مبلغ ثابت', 'Fixed amount')}</option></select></Field>
+        {([['fee_value', v.commission.fee_model === 'percent' ? L('النسبة %', 'Percent %') : L('المبلغ', 'Amount')], ['cap', L('السقف (0 = بلا سقف)', 'Cap (0 = none)')], ['protection_days', L('فترة الحماية (أيام)', 'Protection (days)')], ['guarantee_days', L('فترة الضمان (أيام)', 'Guarantee (days)')], ['payment_days', L('مهلة السداد (أيام)', 'Payment terms (days)')]] as const).map(([k, t]) =>
+          <Field key={k} label={t} error={err?.field(`commission.${k}`)}><input type="number" min={0} className="field num" value={v.commission[k]} onChange={e => setV({ ...v, commission: { ...v.commission, [k]: Number(e.target.value) } })} /></Field>)}
+        <Field label={L('العملة', 'Currency')}><input className="field ltr text-start uppercase" maxLength={3} value={v.commission.currency} onChange={e => setV({ ...v, commission: { ...v.commission, currency: e.target.value.toUpperCase() } })} /></Field>
+      </div>
     </Panel>
     <Panel title={L('اقتراحات المهارات', 'Skill suggestions')} sub={L('تظهر لأصحاب الملفات أثناء إضافة المهارات.', 'Shown to profile owners while adding skills.')}>
       <div className="flex gap-2 mb-2"><input className="field flex-1" value={skill} maxLength={60} onChange={e => setSkill(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && skill.trim()) { e.preventDefault(); setV({ ...v, skills: [...v.skills, skill.trim()] }); setSkill('') } }} />

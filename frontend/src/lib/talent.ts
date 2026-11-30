@@ -95,7 +95,7 @@ export async function exportTalent() {
 // لوحة المنصة
 export interface TalentRow { id: number; name: string; name_en: string | null; email: string; headline: string | null; governorate: string | null; status: string; completeness: number; premium: boolean; premium_until: string | null; updated_at: string }
 export interface TalentAdmin { requests: PremiumRequest[]; profiles: TalentRow[]; counts: { pending: number; profiles: number; published: number; premium: number; paid_month: Record<string, number> }; governorates: Gov[] }
-export interface TalentCfg { enabled: boolean; min_age: number; consent_version: string; publish_min: number; skills: string[]; intro: { expire_days: number; remind_hours: number; block_days: number; salary_ratio: number; daily_views: number; daily_intros: number; open_registration: boolean }; match: { skills: number; role: number; degree: number; place: number; languages: number }; premium: { enabled: boolean; remind_days: number; packages: Package[]; bank: Bank; qr_file_id: number | null } }
+export interface TalentCfg { enabled: boolean; min_age: number; consent_version: string; publish_min: number; skills: string[]; intro: { expire_days: number; remind_hours: number; block_days: number; salary_ratio: number; daily_views: number; daily_intros: number; open_registration: boolean }; match: { skills: number; role: number; degree: number; place: number; languages: number }; commission: { fee_model: 'percent' | 'fixed'; fee_value: number; cap: number; currency: string; protection_days: number; guarantee_days: number; payment_days: number }; premium: { enabled: boolean; remind_days: number; packages: Package[]; bank: Bank; qr_file_id: number | null } }
 const pRefresh = () => queryClient.invalidateQueries({ queryKey: ['platform', 'talent'] })
 export const useTalentAdmin = (status: string, q: string) => useQuery({ queryKey: ['platform', 'talent', status, q], placeholderData: p => p,
   queryFn: () => api<{ data: TalentAdmin }>(`/platform/talent?status=${status}&q=${encodeURIComponent(q)}`).then(r => r.data) })
@@ -124,12 +124,13 @@ export interface IntroRow {
   job: { id: number; code: string; title: Bi } | null
   alias?: string; headline?: Bi; profile_id?: number | null; candidate_id?: number | null; name?: string | null; decline_note?: string | null; sender?: string | null
   company?: (CompanyCardLite & { id: number }) | null
+  placement?: Placement | null
 }
 export interface DiscoverJob { id: number; code: string; title: Bi; salary_min: number; salary_max: number; currency: string }
 export interface DiscoverPage {
   data: TalentCard[]; total: number; jobs: DiscoverJob[]; governorates: Gov[]
   limits: { views: number; views_used: number; intros: number; intros_used: number; salary_ratio: number; expire_days: number }
-  counts: { shortlist: number; open: number; accepted: number }; can: { send: boolean }
+  counts: { shortlist: number; open: number; accepted: number }; can: { send: boolean }; agreement: Agreement
 }
 export const INTRO_STATUS: Record<IntroStatus, [Bi, 'brass' | 'brand' | 'danger' | 'neutral' | 'info']> = {
   sent: [{ ar: 'أُرسل', en: 'Sent' }, 'info'], viewed: [{ ar: 'شوهد — بانتظار الرد', en: 'Seen — awaiting reply' }, 'brass'], accepted: [{ ar: 'مقبول', en: 'Accepted' }, 'brand'],
@@ -198,3 +199,26 @@ export const useSignHonors = () => useMutation({ mutationFn: (v: { id: number; m
 export const useVRequests = (status: string) => useQuery({ queryKey: ['institute', 'requests', status], queryFn: () => api<{ data: VRequest[]; pending: number }>(`/hr/institute/verifications?status=${status}`) })
 export const useDecideVerification = () => useMutation({ mutationFn: (v: { id: number; decision: 'verified' | 'rejected' | 'revoked'; note?: string }) => api(`/hr/institute/verifications/${v.id}`, { json: v }), onSuccess: iRefresh })
 export const useVerifyMatched = () => useMutation({ mutationFn: () => api<{ verified: number }>('/hr/institute/verifications/matched', { json: {} }), onSuccess: iRefresh })
+
+// ─── 29d: الاتفاقيات والتوظيفات والرسوم والمؤشرات ───
+export interface Agreement { fee_model: 'percent' | 'fixed'; fee_value: number; cap: number; currency: string; protection_days: number; guarantee_days: number; payment_days: number; custom: boolean; note: string | null }
+export type FeeStatus = 'needs_rate' | 'due' | 'invoiced' | 'paid' | 'credited' | 'waived'
+export const FEE_STATUS: Record<FeeStatus, [Bi, 'brass' | 'brand' | 'danger' | 'neutral' | 'info']> = {
+  needs_rate: [{ ar: 'بانتظار سعر الصرف', en: 'Needs exchange rate' }, 'danger'], due: [{ ar: 'مستحق', en: 'Due' }, 'brass'], invoiced: [{ ar: 'صدرت فاتورة', en: 'Invoiced' }, 'info'],
+  paid: [{ ar: 'مسدَّد', en: 'Paid' }, 'brand'], credited: [{ ar: 'مُلغى (ضمان الاستبدال)', en: 'Credited (guarantee)' }, 'neutral'], waived: [{ ar: 'معفى', en: 'Waived' }, 'neutral'] }
+export interface Placement {
+  id: number; intro: string | null; source: 'hire' | 'manual'; start_date: string; protected: boolean; status: 'active' | 'completed' | 'left_early'
+  checkpoints: Record<string, { at: string; active: boolean }>; left_on: string | null; agreement: Agreement
+  fee: { id: number; ref: string; amount: number | null; currency: string; status: FeeStatus; due_on: string | null; invoice_no: string | null; paid_amount: number | null; paid_on: string | null; note: string | null } | null
+  monthly_salary?: number; salary_currency?: string; evidence?: Record<string, string | null> | null; basis?: number | null; fx?: { rate: number; date: string; from: string; source: string } | null; alias?: string
+  company?: { id: number; ar: string; en: string }
+}
+export interface TalentKpis { profiles: number; published: number; verified: number; verified_pct: number; employers: number; intros: number; accept_pct: number; days_to_first_intro: number | null
+  placements: number; days_to_hire: number | null; retained_90: number; retention_90_pct: number | null; fees: Record<string, { due: number; paid: number }>; needs_rate: number }
+export interface AcceptedIntro { id: number; ref: string; company: Bi; job: Bi | null; salary_min: number; salary_max: number; currency: string; responded_at: string | null }
+export const useCommissions = (status: string) => useQuery({ queryKey: ['platform', 'talent', 'commissions', status], queryFn: () => api<{ data: Placement[]; accepted: AcceptedIntro[]; kpis: TalentKpis }>(`/platform/talent/commissions?status=${status}`) })
+export const useFeeAction = () => useMutation({ mutationFn: (v: { id: number; action: 'invoice' | 'paid' | 'waive' | 'rate'; invoice_no?: string; paid_amount?: number; paid_reference?: string; paid_on?: string; note?: string; rate?: number }) =>
+  api(`/platform/talent/fees/${v.id}`, { json: v }), onSuccess: pRefresh })
+export const useManualPlacement = () => useMutation({ mutationFn: (v: { id: number; monthly_salary: number; salary_currency: string; start_date: string; note: string }) => api(`/platform/talent/intros/${v.id}/placement`, { json: v }), onSuccess: pRefresh })
+export const useAgreements = () => useQuery({ queryKey: ['platform', 'talent', 'agreements'], queryFn: () => api<{ data: { id: number; name: Bi; plan: string; agreement: Agreement }[]; defaults: Agreement }>('/platform/talent/agreements') })
+export const useSaveAgreement = () => useMutation({ mutationFn: (v: { id: number } & Omit<Agreement, 'custom' | 'payment_days'>) => api(`/platform/talent/agreements/${v.id}`, { method: 'PUT', json: v }), onSuccess: pRefresh })

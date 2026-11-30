@@ -4,7 +4,7 @@ import { useL, useLang, bi, fmtDate } from '../../../lib/store'
 import { setQuery, useRoute } from '../../../lib/router'
 import { ApiError } from '../../../lib/api'
 import {
-  CONTRACTS, DEGREES, EXP_TYPES, INTRO_STATUS, LANG_LEVELS, SKILL_LEVELS,
+  CONTRACTS, DEGREES, EXP_TYPES, FEE_STATUS, INTRO_STATUS, LANG_LEVELS, SKILL_LEVELS,
   useCompanyIntros, useDiscover, useSendIntro, useShortlist, useTalentCard, useWithdrawIntro,
   type Contract, type DiscoverJob, type DiscoverPage, type IntroRow, type TalentCard,
 } from '../../../lib/talent'
@@ -29,7 +29,8 @@ export function TalentDiscover() {
   const rest = data?.data.filter(c => !c.premium) ?? []
   return <div className="max-w-[1250px] mx-auto space-y-4">
     <PageHead title={L('اكتشاف المواهب', 'Talent discovery')} sub={L('ملفات الباحثين عن عمل على UHR TALENT دون أسمائهم ووسائل تواصلهم. تنكشف الهوية فقط عند قبول طلب التعارف.', 'Job-seeker profiles on UHR TALENT without names or contacts. Identity is revealed only when your introduction is accepted.')}
-      actions={data && <div className="text-[12px] text-ink-3 text-end leading-5">{L('المشاهدات اليوم', 'Views today')} <b className="num">{data.limits.views_used}/{data.limits.views}</b><br />{L('طلبات اليوم', 'Requests today')} <b className="num">{data.limits.intros_used}/{data.limits.intros}</b></div>} />
+      actions={data && <div className="text-[12px] text-ink-3 text-end leading-5" title={L('رسم التوظيف وفق اتفاقية جهتك — يُستحق عند توظيف مرشح عُرّفتم به خلال فترة الحماية، ويُلغى إن ترك العمل خلال فترة الضمان. لا رسوم على المرشح.', 'Hiring fee per your agreement — due when you hire an introduced candidate within the protection period; cancelled if they leave within the guarantee. Candidates are never charged.')}>
+        {L('رسم التوظيف:', 'Hiring fee:')} <b>{data.agreement.fee_model === 'percent' ? L(`${data.agreement.fee_value}% من الراتب السنوي`, `${data.agreement.fee_value}% of annual salary`) : `${data.agreement.fee_value} ${data.agreement.currency}`}</b>{data.agreement.cap ? ` (${L('سقف', 'cap')} ${data.agreement.cap} ${data.agreement.currency})` : ''}<br />{L('المشاهدات اليوم', 'Views today')} <b className="num">{data.limits.views_used}/{data.limits.views}</b><br />{L('طلبات اليوم', 'Requests today')} <b className="num">{data.limits.intros_used}/{data.limits.intros}</b></div>} />
     <Tabs value={tab} onChange={v => setQuery({ tab: v === 'discover' ? undefined : v })} tabs={[{ v: 'discover', label: L('الملفات', 'Profiles') }, { v: 'intros', label: L('طلبات التعارف', 'Introductions'), count: data?.counts.open }]} />
     {tab === 'intros' ? <IntrosList /> : <>
       <div className="flex flex-wrap gap-2 items-center">
@@ -180,7 +181,8 @@ function IntrosList() {
         <Badge tone={INTRO_STATUS[i.status][1]} dot>{bi(INTRO_STATUS[i.status][0], lang)}</Badge><span className="ltr num text-[12px] text-ink-3">{i.ref}</span></div>
         <div className="text-[13px] text-ink-2">{i.job ? bi(i.job.title, lang) : ''} · <span className="num ltr">{i.salary_min}–{i.salary_max} {i.currency}</span> · {fmtDate(i.created_at, lang)}{i.sender ? ` · ${i.sender}` : ''}</div>
         {i.status === 'declined' && <div className="text-[12px] text-danger">{code(i.decline_code)}{i.decline_note ? ` — ${i.decline_note}` : ''}</div>}
-        {['sent', 'viewed'].includes(i.status) && <div className="text-[12px] text-ink-3">{L('ينتهي في', 'Expires')} {fmtDate(i.expires_at, lang)}</div>}</div>
+        {['sent', 'viewed'].includes(i.status) && <div className="text-[12px] text-ink-3">{L('ينتهي في', 'Expires')} {fmtDate(i.expires_at, lang)}</div>}
+        {i.placement && <div className="text-[12px] text-ink-2">{L('توظيف مسجّل — المباشرة', 'Hire recorded — start')} {fmtDate(i.placement.start_date, lang)}{i.placement.fee ? <> · {L('رسم التوظيف', 'Hiring fee')} <span className="num ltr">{i.placement.fee.amount ?? '—'} {i.placement.fee.currency}</span> <Badge tone={FEE_STATUS[i.placement.fee.status][1]}>{bi(FEE_STATUS[i.placement.fee.status][0], lang)}</Badge></> : <> · {L('خارج فترة الحماية — بلا رسم', 'Outside protection — no fee')}</>}</div>}</div>
       {i.status === 'accepted' && i.candidate_id && <a href={`/hr/candidates/${i.candidate_id}`} className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-brand text-on-brand text-[13px] font-semibold"><BadgeCheck size={15} />{L('ملف المتقدم', 'Applicant file')}</a>}
       {['sent', 'viewed'].includes(i.status) && <Btn size="sm" kind="ghost" onClick={() => setW(i)}>{L('سحب الطلب', 'Withdraw')}</Btn>}
     </article>)}</div>

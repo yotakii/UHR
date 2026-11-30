@@ -21,4 +21,5 @@ class TalentIntro extends Model
     public function jobOpening(): BelongsTo { return $this->belongsTo(JobOpening::class); }
     public function sender(): BelongsTo { return $this->belongsTo(User::class, 'sent_by'); }
     public function candidate(): BelongsTo { return $this->belongsTo(Candidate::class); }
+    public function placement(): \Illuminate\Database\Eloquent\Relations\HasOne { return $this->hasOne(TalentPlacement::class); }
 }

@@ -32,7 +32,8 @@ class TalentDiscoveryController extends Controller
             'limits' => ['views' => (int) $cfg['daily_views'], 'views_used' => TalentView::whereDate('on', now()->toDateString())->count(),
                 'intros' => (int) $cfg['daily_intros'], 'intros_used' => TalentIntro::where('created_at', '>=', now()->startOfDay())->count(), 'salary_ratio' => (float) $cfg['salary_ratio'], 'expire_days' => (int) $cfg['expire_days']],
             'counts' => ['shortlist' => TalentShortlist::count(), 'open' => TalentIntro::whereIn('status', TalentIntro::OPEN)->count(), 'accepted' => TalentIntro::where('status', 'accepted')->count()],
-            'can' => ['send' => Perm::can($request->user(), 'talent', 'create')]]);
+            'can' => ['send' => Perm::can($request->user(), 'talent', 'create')],
+            'agreement' => \App\Services\Talent\Placements::agreement(\App\Support\Tenant::id())]);
     }
 
     public function show(Request $request, int $id): JsonResponse
@@ -50,10 +51,10 @@ class TalentDiscoveryController extends Controller
     public function intros(Request $request): JsonResponse
     {
         $s = $request->validate(['status' => ['nullable', 'in:open,accepted,closed,all']])['status'] ?? 'all';
-        $rows = TalentIntro::with(['jobOpening', 'candidate', 'sender.employee'])->latest('id')
+        $rows = TalentIntro::with(['jobOpening', 'candidate', 'sender.employee', 'placement.fee'])->latest('id')
             ->when($s === 'open', fn ($q) => $q->whereIn('status', TalentIntro::OPEN))->when($s === 'accepted', fn ($q) => $q->where('status', 'accepted'))
             ->when($s === 'closed', fn ($q) => $q->whereIn('status', ['declined', 'expired', 'withdrawn']))->limit(300)->get();
-        return response()->json(['data' => $rows->map(fn ($i) => Intros::row($i, false))->values(), 'decline_codes' => collect(Intros::DECLINE)->map(fn ($v, $k) => ['key' => $k, 'ar' => $v[0], 'en' => $v[1]])->values()]);
+        return response()->json(['data' => $rows->map(fn ($i) => Intros::row($i, false) + ['placement' => $i->placement ? \App\Services\Talent\Placements::row($i->placement->setRelation('intro', $i), false) : null])->values(), 'decline_codes' => collect(Intros::DECLINE)->map(fn ($v, $k) => ['key' => $k, 'ar' => $v[0], 'en' => $v[1]])->values()]);
     }
 
     public function send(Request $request): JsonResponse

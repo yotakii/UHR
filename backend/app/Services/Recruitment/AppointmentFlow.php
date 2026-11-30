@@ -118,6 +118,8 @@ class AppointmentFlow
         Asset::whereHas('category', fn ($q) => $q->where('code', 'cards'))->where('status', 'available')->orderBy('id')->first()?->update(['employee_id' => $emp->id, 'status' => 'pending_ack', 'assigned_at' => now()]);
         // الإحالة: نقاط المرحلة 3 (توقيع العرض ومباشرة العمل) — والمرحلة 4 عند تثبيت التعيين
         (new ReferralPoints)->sync($c);
+        // UHR TALENT (29d): متقدم من تعارف مقبول ← توظيف مسجّل ورسم الجهة حسب اتفاقيتها
+        \App\Services\Talent\Placements::onHire($c, $emp, $o);
         Notify::hr("اكتمل قرار تعيين {$c->name} — بدأت إجراءات المباشرة", ($c->name_en ?: $c->name).' appointed — onboarding started', "onboard:{$emp->id}");
         return $emp;
     }

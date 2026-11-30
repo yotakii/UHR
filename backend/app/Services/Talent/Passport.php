@@ -40,6 +40,7 @@ class Passport
         $s = Settings::platform('talent') ?? [];
         $out = array_merge($d, array_intersect_key($s, $d));
         $out['premium'] = array_merge($d['premium'], array_intersect_key($s['premium'] ?? [], $d['premium']));
+        $out['commission'] = array_merge($d['commission'], array_intersect_key($s['commission'] ?? [], $d['commission']));
         $out['match'] = array_merge($d['match'], array_intersect_key($s['match'] ?? [], $d['match']));
         $out['intro'] = array_merge($d['intro'], array_intersect_key($s['intro'] ?? [], $d['intro']));
         $out['premium']['bank'] = array_merge($d['premium']['bank'], array_intersect_key($s['premium']['bank'] ?? [], $d['premium']['bank']));

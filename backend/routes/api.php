@@ -654,6 +654,11 @@ Route::middleware(['auth', 'fresh', 'portal:platform'])->prefix('platform')->gro
     Route::post('/talent/employers/{id}/approve', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'approveEmployer'])->whereNumber('id');
     Route::post('/talent/employers/{id}/reject', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'rejectEmployer'])->whereNumber('id');
     Route::get('/talent/ledger', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'ledger']);
+    Route::get('/talent/commissions', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'commissions']);
+    Route::post('/talent/fees/{id}', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'feeAction'])->whereNumber('id');
+    Route::post('/talent/intros/{id}/placement', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'manualPlacement'])->whereNumber('id');
+    Route::get('/talent/agreements', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'agreements']);
+    Route::put('/talent/agreements/{id}', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'saveAgreement'])->whereNumber('id');
 });
 
 // الدفعة 21 — واجهة أحداث الأجهزة وبوابات الفروع: X-Device-Id + توقيع HMAC (أو X-Device-Key)، والتفعيل برمز لمرة واحدة

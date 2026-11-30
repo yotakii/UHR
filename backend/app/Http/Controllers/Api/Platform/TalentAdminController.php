@@ -84,6 +84,44 @@ class TalentAdminController extends Controller
                 'declined' => \App\Models\TalentIntro::allCompanies()->where('status', 'declined')->count(), 'open' => \App\Models\TalentIntro::allCompanies()->whereIn('status', \App\Models\TalentIntro::OPEN)->count()]]);
     }
 
+    // 29d — التوظيفات والرسوم والاتفاقيات والمؤشرات
+    public function commissions(Request $request): JsonResponse
+    {
+        $s = $request->validate(['status' => ['nullable', 'in:open,needs_rate,due,invoiced,paid,credited,waived,all']])['status'] ?? 'open';
+        $rows = \App\Models\TalentPlacement::allCompanies()->with(['intro', 'fee', 'company'])->latest('id')->limit(300)->get()
+            ->filter(fn ($p) => $s === 'all' || ($s === 'open' ? in_array($p->fee?->status, ['needs_rate', 'due', 'invoiced'], true) || ! $p->fee && $p->status === 'active' : $p->fee?->status === $s));
+        $pending = \App\Models\TalentIntro::allCompanies()->with(['company', 'jobOpening' => fn ($q) => $q->withoutGlobalScopes()])->where('status', 'accepted')
+            ->whereNotIn('id', \App\Models\TalentPlacement::allCompanies()->select('talent_intro_id'))->latest('id')->limit(100)->get();
+        return response()->json(['data' => $rows->map(fn ($p) => \App\Services\Talent\Placements::row($p) + ['company' => ['id' => $p->company_id, 'ar' => $p->company?->name_ar, 'en' => $p->company?->name_en]])->values(),
+            'accepted' => $pending->map(fn ($i) => ['id' => $i->id, 'ref' => $i->ref, 'company' => ['ar' => $i->company?->name_ar, 'en' => $i->company?->name_en], 'job' => $i->jobOpening ? ['ar' => $i->jobOpening->title_ar, 'en' => $i->jobOpening->title_en] : null,
+                'salary_min' => $i->salary_min, 'salary_max' => $i->salary_max, 'currency' => $i->currency, 'responded_at' => $i->responded_at?->toIso8601String()])->values(),
+            'kpis' => \App\Services\Talent\Placements::kpis()]);
+    }
+
+    public function feeAction(Request $request, \App\Services\Talent\Placements $pl, int $id): JsonResponse
+    {
+        $f = $pl->act(\App\Models\TalentFee::allCompanies()->with('placement')->findOrFail($id), $request->user(), $request->all());
+        return response()->json(['data' => ['status' => $f->status, 'amount' => $f->amount]]);
+    }
+
+    public function manualPlacement(Request $request, \App\Services\Talent\Placements $pl, int $id): JsonResponse
+    {
+        $p = $pl->manual(\App\Models\TalentIntro::allCompanies()->findOrFail($id), $request->user(), $request->all());
+        return response()->json(['data' => ['id' => $p->id, 'protected' => $p->protected]], 201);
+    }
+
+    public function agreements(): JsonResponse
+    {
+        $ids = \App\Models\Company::where(fn ($q) => $q->where('plan', 'talent')->orWhereIn('id', \App\Models\TalentIntro::allCompanies()->select('company_id'))->orWhereIn('id', \App\Models\TalentAgreement::select('company_id')))->orderBy('name_ar')->get(['id', 'name_ar', 'name_en', 'plan']);
+        return response()->json(['data' => $ids->map(fn ($c) => ['id' => $c->id, 'name' => ['ar' => $c->name_ar, 'en' => $c->name_en], 'plan' => $c->plan, 'agreement' => \App\Services\Talent\Placements::agreement($c->id)])->values(),
+            'defaults' => \App\Services\Talent\Passport::cfg()['commission']]);
+    }
+
+    public function saveAgreement(Request $request, \App\Services\Talent\Placements $pl, int $id): JsonResponse
+    {
+        return response()->json(['data' => $pl->saveAgreement($id, $request->user(), $request->all())]);
+    }
+
     public function settings(): JsonResponse
     {
         return response()->json(['data' => Passport::cfg(), 'defaults' => \App\Support\Settings::PLATFORM_DEFAULTS['talent'], 'ready' => Premium::ready()]);
