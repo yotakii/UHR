@@ -47,7 +47,21 @@ class WorkTest extends TestCase
 
         $this->login('samer.halabi@uniqueness.sy');
         $this->getJson('/api/work/tasks')->assertOk()->assertJsonPath('data.0.id', $id)->assertJsonPath('data.0.can.progress', true);
-        $this->postJson("/api/work/tasks/{$id}/progress", ['status' => 'in_progress', 'progress' => 40])->assertOk()->assertJsonPath('data.status', 'in_progress');
+        $this->postJson("/api/work/tasks/{$id}/progress", ['status' => 'in_progress', 'progress' => 10])->assertOk();
+        $this->postJson("/api/work/tasks/{$id}/progress", ['status' => 'in_progress', 'progress' => 50])->assertOk()->assertJsonPath('data.status', 'in_progress')->assertJsonPath('data.progress', 50);
+        // المكلِّف على بوابة الموظف يُعلَم لحظياً على قناته الشخصية (لا قناة الشركة)
+        $alaa = \App\Models\User::where('email', 'alaa.sheikhani@uniqueness.sy')->value('id');
+        $samerUser = \App\Models\User::where('email', 'samer.halabi@uniqueness.sy')->value('id');
+        \Illuminate\Support\Facades\Event::fake([\App\Events\Changed::class]);
+        $this->postJson("/api/work/tasks/{$id}/progress", ['status' => 'in_progress', 'progress' => 50])->assertOk();
+        \Illuminate\Support\Facades\Event::assertDispatched(\App\Events\Changed::class, fn ($e) => $e->users === [$alaa] && $e->tables === ['work_tasks']);
+        \Illuminate\Support\Facades\Event::assertNotDispatched(\App\Events\Changed::class, fn ($e) => $e->users === [$samerUser]);   // لا يُعلَم من غيّر بنفسه
+        // المكلِّف يرى النسبة نفسها في القائمة والتفاصيل
+        $this->login('alaa.sheikhani@uniqueness.sy');
+        $this->getJson('/api/work/tasks?view=team')->assertOk()->assertJsonPath('data.0.progress', 50);
+        $this->getJson('/api/work/tasks?view=created')->assertOk()->assertJsonPath('data.0.progress', 50);
+        $this->getJson("/api/work/tasks/{$id}")->assertOk()->assertJsonPath('data.progress', 50);
+        $this->login('samer.halabi@uniqueness.sy');
         $this->postJson("/api/work/tasks/{$id}/progress", ['status' => 'done', 'note' => 'تم التحديث واختباره'])->assertOk()->assertJsonPath('data.status', 'review');
         $this->postJson("/api/work/tasks/{$id}/decide", ['approve' => true])->assertForbidden();   // لا يعتمد مهمته بنفسه
         $this->assertSame(0, $this->points($samer, 'task'));

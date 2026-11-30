@@ -28,6 +28,18 @@ class Realtime
         if (self::$hooked !== spl_object_id(app())) { self::$hooked = spl_object_id(app()); app()->terminating(fn () => self::flush()); }
     }
 
+    /** user_id => [table => true] — أشخاص معنيون بتغيير لا يصلهم عبر قناة الشركة */
+    private static array $pendingUsers = [];
+
+    /** إعلام أشخاص بعينهم (قناتهم الشخصية) أن جدولاً تغيّر — مثل المكلِّف والمكلَّف بمهمة على بوابة الموظف. يُستثنى من أجرى التغيير. */
+    public static function users(array $userIds, string $table): void
+    {
+        if (self::quiet()) return;
+        $me = auth()->id();
+        foreach (array_unique(array_filter($userIds)) as $id) if ((int) $id !== $me) self::$pendingUsers[(int) $id][$table] = true;
+        if (self::$hooked !== spl_object_id(app())) { self::$hooked = spl_object_id(app()); app()->terminating(fn () => self::flush()); }
+    }
+
     public static function mute(callable $fn): mixed
     {
         self::$muted++;
@@ -38,10 +50,14 @@ class Realtime
     {
         $pending = self::$pending; self::$pending = [];
         foreach ($pending as $companyId => $tables) self::send(new Changed((int) $companyId, array_keys($tables), auth()->id()));
+        $users = self::$pendingUsers; self::$pendingUsers = [];
+        foreach ($users as $userId => $tables) self::send(new Changed(0, array_keys($tables), auth()->id(), [(int) $userId]));
     }
 
     /** في الاختبارات: ما ينتظر البث */
     public static function pending(): array { return array_map('array_keys', self::$pending); }
+
+    public static function pendingUsers(): array { return array_map('array_keys', self::$pendingUsers); }
 
     public static function enabled(): bool { return config('broadcasting.default') !== 'null' || app()->runningUnitTests(); }
 
