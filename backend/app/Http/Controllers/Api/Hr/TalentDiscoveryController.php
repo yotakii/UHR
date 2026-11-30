@@ -22,7 +22,7 @@ class TalentDiscoveryController extends Controller
     public function index(Request $request): JsonResponse
     {
         $f = $request->validate(['q' => ['nullable', 'string', 'max:120'], 'job' => ['nullable', 'integer'], 'governorate' => ['nullable', 'string', 'max:20'],
-            'degree' => ['nullable', 'integer', 'between:0,4'], 'contract' => ['nullable', 'string', 'max:20'], 'language' => ['nullable', 'string', 'max:40'], 'shortlist' => ['nullable', 'boolean'], 'verified' => ['nullable', 'boolean']]);
+            'degree' => ['nullable', 'integer', 'between:0,4'], 'contract' => ['nullable', 'string', 'max:20'], 'language' => ['nullable', 'string', 'max:40'], 'shortlist' => ['nullable', 'boolean'], 'verified' => ['nullable', 'boolean'], 'window' => ['nullable', 'integer']]);
         $res = $this->discovery->search($request->user(), $f);
         $cfg = Passport::cfg()['intro'];
         return response()->json(['data' => $res['rows'], 'total' => $res['total'],
@@ -33,7 +33,8 @@ class TalentDiscoveryController extends Controller
                 'intros' => (int) $cfg['daily_intros'], 'intros_used' => TalentIntro::where('created_at', '>=', now()->startOfDay())->count(), 'salary_ratio' => (float) $cfg['salary_ratio'], 'expire_days' => (int) $cfg['expire_days']],
             'counts' => ['shortlist' => TalentShortlist::count(), 'open' => TalentIntro::whereIn('status', TalentIntro::OPEN)->count(), 'accepted' => TalentIntro::where('status', 'accepted')->count()],
             'can' => ['send' => Perm::can($request->user(), 'talent', 'create')],
-            'agreement' => \App\Services\Talent\Placements::agreement(\App\Support\Tenant::id())]);
+            'agreement' => \App\Services\Talent\Placements::agreement(\App\Support\Tenant::id()),
+            'windows' => array_map(fn ($w) => \App\Services\Talent\Windows::row($w), \App\Services\Talent\Windows::visibleFor(\App\Support\Tenant::id()))]);
     }
 
     public function show(Request $request, int $id): JsonResponse

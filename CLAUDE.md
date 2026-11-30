@@ -146,6 +146,7 @@ reference/           demo v26 + its source + extracted bundle (see §8) — read
 | 29b UHR TALENT — talent discovery for employers (anonymous cards, explainable fit, shortlist, daily caps), introduction requests with mandatory salary range (accept → applicant in the company, decline codes, block, expiry), append-only hash-chained introduction ledger, employer sign-up from the portal → platform approval → company on plan `talent` | 📦 delivered |
 | 29c UHR TALENT — institutions (sign-up → company on plan `institute`), cohorts + Excel import + invitation link/QR, graduate verification requests (V2 «verified by the institute») with list matching and bulk verify, honors nomination with published rule + signature, badges in discovery/profile/CV | 📦 delivered |
 | 29d UHR TALENT — per-employer agreements, placements recorded automatically at F-31 hire (or by the platform), hiring fees with manual invoicing/payment and FX, 30/90/180 retention checkpoints with replacement guarantee, platform KPIs (north star = hires retained 90 days) | 📦 delivered |
+| 29e UHR TALENT — hiring windows for cohorts (sectors, disclosed partner early access, notifications at early access and opening, discovery filter + public list), institute competency assessments (V3 badge), cohort outcomes funnel, platform aggregate reports with k-anonymity + Excel | 📦 delivered |
 
 **Task 03 delivered:**
 - Landing page: hero texts from settings, 3 cards, login card with show-password.
@@ -680,6 +681,15 @@ reference/           demo v26 + its source + extracted bundle (see §8) — read
 - API (platform): `GET /talent/commissions?status`, `POST /talent/fees/{id}`, `POST /talent/intros/{id}/placement`, `GET /talent/agreements`, `PUT /talent/agreements/{id}`. Company: `/api/hr/talent` returns `agreement`; `/hr/talent/intros` rows carry `placement` (fee without the salary basis).
 - Frontend: `screens/platform/TalentCommissions.tsx` (tabs «التوظيفات والعمولات», «الاتفاقيات»), discovery header shows the hiring fee, intros list shows placement + fee status.
 - Tests: `tests/Feature/TalentCommissionTest.php`. Guide: «رسم التوظيف» + platform tabs.
+
+**Batch 29e delivered (Dec 1) — UHR TALENT windows, assessments, outcomes & reports (plan complete):**
+- Migration `2026_12_04_000001_add_talent_windows`: `talent_windows` (tenant = institute: title, description, starts/ends, cohort_ids, sectors, early_days, partner_ids, draft|published|closed, early/opened notified at); `talent_assessments` (tenant = institute: profile, skill, score 0–100, passed, assessed_on, note, valid|revoked).
+- Platform setting `talent.reports.k_min` 10.
+- `Services/Talent/Windows`: save (partners required when early_days > 0; non-institute active companies), status (publish → notify), `profileIds()` = claimed members of the cohorts, `visibleFor($company)` (open, or partner within early access), `notify()` (partners at early access, every employer company at opening; notice link `talent-window` → `/hr/talent`), `sweep()` (in `talent:sweep`: notify + close after end), assess (verified graduates only) / revoke, `assessments()` V3 badges, `outcomes()` per cohort funnel, `report($by governorate|major)` with groups < k suppressed.
+- NoticeController maps HR notices `talent*` to module `talent` (placement and window notices were hidden before).
+- API: institute `/api/hr/institute/windows` (+ POST, PUT `/{id}`, `/{id}/status`), `/outcomes`, `/assessments` (+ POST, `/{id}/revoke`); discovery `window` filter + `windows` list + card `assessments`; public `GET /api/public/talent/windows`; platform `GET /talent/reports?by&export=1`.
+- Frontend: `screens/hr/talent/InstituteMore.tsx` (tabs نوافذ التوظيف / تقييمات الكفاءة / النتائج), discovery window chips + «اجتاز تقييماً» badge, profile assessments, landing «نوافذ التوظيف», `screens/platform/TalentReports.tsx`.
+- Tests: `tests/Feature/TalentWindowTest.php`. Guide: windows, assessments, outcomes, aggregate reports.
 
 **Lessons from the test-notes file (Nov 5) — apply them to every new screen:** two-step confirmation for anything that sends a request (84); no money amount anywhere before identity verification, including print and chat (82); every value policy-driven with a settings screen and defaults (25, 64, 70); per-branch time zone for «today» (80); search real records, not page names (51); say where things appear and link to them (26, 27); Enter/Esc behave as expected and every panel/settings page has a close button (43, 45); careful formal Arabic wording and spelling (02, 42); company data isolation tested (77).
 

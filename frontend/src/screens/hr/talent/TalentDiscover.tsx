@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Award, BadgeCheck, Briefcase, Check, GraduationCap, Handshake, Languages, Loader2, MapPin, Search, Sparkles, Star, X } from 'lucide-react'
+import { Award, BadgeCheck, Briefcase, CalendarRange, Medal, Check, GraduationCap, Handshake, Languages, Loader2, MapPin, Search, Sparkles, Star, X } from 'lucide-react'
 import { useL, useLang, bi, fmtDate } from '../../../lib/store'
 import { setQuery, useRoute } from '../../../lib/router'
 import { ApiError } from '../../../lib/api'
@@ -21,7 +21,7 @@ export function TalentDiscover() {
   const tab = qy.tab === 'intros' ? 'intros' : 'discover'
   const [q, setQ] = useState(qy.q ?? '')
   useEffect(() => { const t = window.setTimeout(() => { if ((qy.q ?? '') !== q) setQuery({ q: q || undefined }) }, 350); return () => window.clearTimeout(t) }, [q])   // eslint-disable-line react-hooks/exhaustive-deps
-  const f = { q: qy.q, job: qy.job, governorate: qy.gov, degree: qy.degree, contract: qy.contract, shortlist: qy.shortlist, verified: qy.verified }
+  const f = { q: qy.q, job: qy.job, governorate: qy.gov, degree: qy.degree, contract: qy.contract, shortlist: qy.shortlist, verified: qy.verified, window: qy.window }
   const { data, isLoading, error, refetch } = useDiscover(f)
   const [open, setOpen] = useState<number | null>(null)
   const [intro, setIntro] = useState<TalentCard | null>(null)
@@ -46,6 +46,11 @@ export function TalentDiscover() {
         <button onClick={() => setQuery({ shortlist: qy.shortlist ? undefined : '1' })} aria-pressed={!!qy.shortlist} className={`h-9 px-3 rounded-lg border text-[13px] font-semibold inline-flex items-center gap-1.5 ${qy.shortlist ? 'bg-brass-soft border-brass/40 text-brass' : 'border-line bg-surface hover:bg-sub'}`}>
           <Star size={14} />{L('القائمة المختصرة', 'Shortlist')} <span className="num">{data?.counts.shortlist ?? 0}</span></button>
       </div>
+      {!!data?.windows.length && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand/30 bg-brand-soft/30 px-3 py-2 text-[13px]">
+        <CalendarRange size={15} className="text-brand" /><b>{L('نوافذ التوظيف:', 'Hiring windows:')}</b>
+        {data.windows.map(w => <button key={w.id} onClick={() => setQuery({ window: qy.window === String(w.id) ? undefined : String(w.id) })} aria-pressed={qy.window === String(w.id)}
+          className={`h-7 px-2.5 rounded-full border text-[12px] font-semibold ${qy.window === String(w.id) ? 'bg-brand text-on-brand border-brand' : 'bg-surface border-line hover:bg-sub'}`}>
+          {w.title} · {bi(w.institution, lang)} <span className="num">({w.graduates})</span>{w.phase === 'upcoming' ? L(' — وصول مبكر', ' — early access') : ''}</button>)}</div>}
       {error && <Panel><Empty title={L('تعذّر التحميل', 'Could not load')} action={<Btn onClick={() => refetch()}>{L('إعادة المحاولة', 'Retry')}</Btn>}>{error.message}</Empty></Panel>}
       {isLoading && <div className="h-48 rounded-2xl border border-line bg-surface animate-pulse" />}
       {data && data.total === 0 && <Panel><Empty title={L('لا ملفات مطابقة', 'No matching profiles')}>{L('جرّب كلمات أو فلاتر أقل.', 'Try fewer words or filters.')}</Empty></Panel>}
@@ -73,7 +78,8 @@ function Card({ c, onOpen, onIntro }: { c: TalentCard; onOpen: () => void; onInt
       <div className="flex-1 min-w-0"><div className="flex flex-wrap items-center gap-1.5"><span className="font-bold ltr num text-[13px]">{c.alias}</span>
         {c.premium && <Badge tone="brass"><Sparkles size={11} className="inline -mt-0.5" /> {L('مميّز', 'Featured')}</Badge>}
         {c.verified.length > 0 && <Badge tone="brand"><BadgeCheck size={11} className="inline -mt-0.5" /> {L('موثّق من المعهد', 'Institute-verified')}</Badge>}
-        {c.verified.some(v => v.honors) && <Badge tone="brass"><Award size={11} className="inline -mt-0.5" /> {L('من الأوائل', 'Honors')}</Badge>}</div>
+        {c.verified.some(v => v.honors) && <Badge tone="brass"><Award size={11} className="inline -mt-0.5" /> {L('من الأوائل', 'Honors')}</Badge>}
+        {c.assessments.length > 0 && <Badge tone="info"><Medal size={11} className="inline -mt-0.5" /> {L('اجتاز تقييماً', 'Assessed')}</Badge>}</div>
         <div className="font-semibold text-[15px] truncate">{bi(c.headline, lang) || '—'}</div></div>
       {c.match && <span className={`shrink-0 rounded-lg px-2 py-1 text-[13px] font-black num ${c.match.score >= 70 ? 'bg-brand-soft text-brand' : c.match.score >= 45 ? 'bg-brass-soft text-brass' : 'bg-sub text-ink-3'}`} title={L('الملاءمة للوظيفة', 'Fit for the job')}>{c.match.score}%</span>}
       <button onClick={() => sl.mutate({ id: c.id, on: !c.shortlisted })} aria-pressed={c.shortlisted} aria-label={L('القائمة المختصرة', 'Shortlist')} className={`p-1.5 rounded-lg hover:bg-sub ${c.shortlisted ? 'text-brass' : 'text-ink-3'}`}><Star size={17} fill={c.shortlisted ? 'currentColor' : 'none'} /></button>
@@ -109,6 +115,7 @@ function CardDrawer({ id, job, canSend, onClose, onIntro }: { id: number; job?: 
         <p className="text-[11.5px] text-ink-3 mt-2">{L('استرشادية فقط — لا تدخل فيها الجنس أو العمر أو الجنسية أو الصورة، ولا تتأثر بالاشتراك المميّز.', 'Guidance only — gender, age, nationality and photo are not used, and featured status does not change it.')}</p></Panel>}
       <Sec t={L('التعليم', 'Education')}>{c.education.map((e, i) => <li key={i}>{bi(DEGREES[e.degree], lang)} — <b>{e.major}</b>، {e.institution}{e.year ? ` · ${e.year}` : ''}{e.verified && <span className="text-brand text-[12px] font-semibold"> <BadgeCheck size={12} className="inline" /> {L('موثّق من المعهد', 'Institute-verified')}</span>}</li>)}</Sec>
       <Sec t={L('الخبرة والتدريب والتطوع', 'Experience')}>{c.experience.map((e, i) => <li key={i}><b>{e.role}</b> <span className="text-ink-3">({bi(EXP_TYPES[e.type], lang)} · {yrs(e.months, L)}{e.current ? L(' · حالياً', ' · current') : ''})</span>{e.description && <div className="text-ink-2">{e.description}</div>}</li>)}</Sec>
+      {c.assessments.length > 0 && <Sec t={L('تقييمات الكفاءة', 'Competency assessments')}>{c.assessments.map((a, i) => <li key={i}><Medal size={12} className="inline text-info" /> <b>{a.skill}</b> — <span className="num">{a.score}/100</span> · {bi(a.by, lang)} · {fmtDate(a.on, lang)}</li>)}</Sec>}
       <Sec t={L('المهارات', 'Skills')}><li className="flex flex-wrap gap-1.5 list-none">{c.skills.map(s => <span key={s.name} className="px-2 py-0.5 rounded-full bg-sub text-[12px]">{s.name} · {bi(SKILL_LEVELS[s.level - 1], lang)}</span>)}</li></Sec>
       <Sec t={L('اللغات', 'Languages')}><li>{c.languages.map(l => `${l.lang} (${bi(LANG_LEVELS[l.level], lang)})`).join(' · ') || '—'}</li></Sec>
       {!!c.courses?.length && <Sec t={L('الدورات', 'Courses')}>{c.courses.map((x, i) => <li key={i}>{x.title}{x.org ? ` — ${x.org}` : ''}{x.year ? ` · ${x.year}` : ''}</li>)}</Sec>}

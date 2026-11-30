@@ -92,6 +92,7 @@ Route::prefix('public')->group(function () {
 // UHR TALENT (29a): الصفحة العامة والتسجيل، و«جواز الموهبة» لصاحب الحساب العام مع «الظهور المميّز»
 Route::get('/public/talent', [\App\Http\Controllers\Api\TalentController::class, 'landing']);
 Route::post('/public/talent/register', [\App\Http\Controllers\Api\TalentController::class, 'register'])->middleware('throttle:6,10,talent-register');
+Route::get('/public/talent/windows', [\App\Http\Controllers\Api\TalentController::class, 'windows'])->middleware('throttle:60,1');
 Route::get('/public/talent/cohort/{token}', [\App\Http\Controllers\Api\TalentController::class, 'cohortInfo'])->where('token', '[A-Za-z0-9]{10,40}')->middleware('throttle:30,1');
 Route::post('/public/talent/employers', [\App\Http\Controllers\Api\TalentController::class, 'employer'])->middleware('throttle:5,10,talent-employer');
 Route::middleware(['auth', 'fresh', 'portal:candidate'])->prefix('me/talent')->controller(\App\Http\Controllers\Api\TalentController::class)->group(function () {
@@ -131,6 +132,15 @@ Route::middleware(['auth', 'fresh', 'portal:hr', 'perm:institute,view'])->prefix
     Route::get('/verifications', 'verifications');
     Route::post('/verifications/matched', 'matched')->middleware('perm:institute,decide');
     Route::post('/verifications/{id}', 'decide')->whereNumber('id')->middleware('perm:institute,decide');
+    // 29e — نوافذ التوظيف، تقييمات الكفاءة، ونتائج الدفعات
+    Route::get('/windows', 'windows');
+    Route::post('/windows', 'storeWindow')->middleware('perm:institute,create');
+    Route::put('/windows/{id}', 'updateWindow')->whereNumber('id')->middleware('perm:institute,edit');
+    Route::post('/windows/{id}/status', 'windowStatus')->whereNumber('id')->middleware('perm:institute,decide');
+    Route::get('/outcomes', 'outcomes');
+    Route::get('/assessments', 'assessments');
+    Route::post('/assessments', 'assess')->middleware('perm:institute,decide');
+    Route::post('/assessments/{id}/revoke', 'revokeAssessment')->whereNumber('id')->middleware('perm:institute,decide');
 });
 // 29b — «اكتشاف المواهب» لجهة التوظيف
 Route::middleware(['auth', 'fresh', 'portal:hr', 'perm:talent,view'])->prefix('hr/talent')->controller(\App\Http\Controllers\Api\Hr\TalentDiscoveryController::class)->group(function () {
@@ -654,6 +664,7 @@ Route::middleware(['auth', 'fresh', 'portal:platform'])->prefix('platform')->gro
     Route::post('/talent/employers/{id}/approve', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'approveEmployer'])->whereNumber('id');
     Route::post('/talent/employers/{id}/reject', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'rejectEmployer'])->whereNumber('id');
     Route::get('/talent/ledger', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'ledger']);
+    Route::get('/talent/reports', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'reports']);
     Route::get('/talent/commissions', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'commissions']);
     Route::post('/talent/fees/{id}', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'feeAction'])->whereNumber('id');
     Route::post('/talent/intros/{id}/placement', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'manualPlacement'])->whereNumber('id');

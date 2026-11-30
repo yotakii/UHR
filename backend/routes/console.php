@@ -89,6 +89,7 @@ Artisan::command('talent:sweep', function () {
     $this->info('Featured listings reminded: '.app(\App\Services\Talent\Premium::class)->sweep().'.');
     $r = app(\App\Services\Talent\Intros::class)->sweep();
     $this->info("Introductions expired: {$r['expired']}, reminded: {$r['reminded']}.");
+    $this->info('Windows closed: '.app(\App\Services\Talent\Windows::class)->sweep().'.');
     $this->info('Placements checked: '.app(\App\Services\Talent\Placements::class)->sweep().'.');
 })->purpose('Remind talent profiles before their featured listing ends');
 Schedule::command('talent:sweep')->hourly();

@@ -47,6 +47,7 @@ export function useJobStatus() {
 export function hrLink(link: string): string {
   const [k, id] = link.split(':')
   if (k === 'talent') return '/hr/talent?tab=intros'
+  if (k === 'talent-window') return '/hr/talent'
   if (k === 'cand') return `/hr/candidates/${id}`
   if (k === 'emp') return `/hr/employees/${id}`
   if (k === 'job') return '/hr/jobs'

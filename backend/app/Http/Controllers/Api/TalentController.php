@@ -184,6 +184,13 @@ class TalentController extends Controller
         return $this->show($request);
     }
 
+    /** نوافذ التوظيف المنشورة الجارية والقادمة (عام) — أرقام مجمّعة وقاعدة الوصول المبكر معلنة */
+    public function windows(): JsonResponse
+    {
+        $rows = \App\Models\TalentWindow::allCompanies()->where('status', 'published')->where('ends_on', '>=', now()->toDateString())->orderBy('starts_on')->limit(20)->get();
+        return response()->json(['data' => $rows->map(fn ($w) => \App\Services\Talent\Windows::row($w))->values()]);
+    }
+
     /** رابط دعوة الدفعة: اسم المؤسسة والدفعة فقط */
     public function cohortInfo(string $token): JsonResponse
     {

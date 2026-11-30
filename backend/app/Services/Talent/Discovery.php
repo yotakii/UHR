@@ -38,6 +38,10 @@ class Discovery
         $q = self::visible();
         if (! empty($f['governorate'])) $q->where(fn ($w) => $w->where('governorate', $f['governorate'])->orWhereRaw("preferences->'governorates' ? ?", [$f['governorate']])->orWhereRaw("(preferences->>'relocate')::boolean"));
         if (! empty($f['contract'])) $q->whereRaw("preferences->'contracts' ? ?", [$f['contract']]);
+        if (! empty($f['window'])) {
+            $w = collect(Windows::visibleFor(Tenant::id()))->firstWhere('id', (int) $f['window']);
+            $q->whereIn('id', $w ? Windows::profileIds($w) : [0]);
+        }
         $rows = $q->get();
         Institutes::preload($rows->pluck('id')->all());
         $job = ! empty($f['job']) ? JobOpening::with('location')->find($f['job']) : null;
@@ -121,6 +125,7 @@ class Discovery
             'preferences' => ['roles' => $pref['roles'] ?? [], 'contracts' => $pref['contracts'] ?? [], 'governorates' => array_values(array_filter(array_map($gov, $pref['governorates'] ?? []))),
                 'relocate' => (bool) ($pref['relocate'] ?? false), 'available_from' => $pref['available_from'] ?? null],
             'completeness' => $p->completeness, 'premium' => $p->isPremium(), 'updated_at' => $p->updated_at?->toIso8601String(),
+            'assessments' => Windows::assessments($p),
             'verified' => array_map(fn ($b) => ['index' => $b['index'], 'level' => $b['level'], 'institution' => $b['institution'], 'honors' => $b['honors']], Institutes::badges($p))];
         if ($full) $out += ['courses' => $p->courses ?? [], 'projects' => array_map(fn ($x) => ['title' => $x['title'], 'description' => $x['description'] ?? null], $p->projects ?? [])];
         return $out;

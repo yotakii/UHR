@@ -75,6 +75,57 @@ class InstituteController extends Controller
         return response()->json(['data' => Institutes::requestRow($r->load(['profile', 'member.cohort']))]);
     }
 
+    // 29e
+    public function windows(): JsonResponse
+    {
+        $partners = \App\Models\Company::where('status', 'active')->where('plan', '!=', 'institute')->orderBy('name_ar')->get(['id', 'name_ar', 'name_en']);
+        return response()->json(['data' => \App\Models\TalentWindow::latest('starts_on')->get()->map(fn ($w) => \App\Services\Talent\Windows::row($w, true))->values(),
+            'cohorts' => TalentCohort::orderByDesc('year')->get(['id', 'name', 'year']), 'partners' => $partners->map(fn ($c) => ['id' => $c->id, 'ar' => $c->name_ar, 'en' => $c->name_en])->values(),
+            'sectors' => \App\Services\Talent\Employers::SECTORS]);
+    }
+
+    public function storeWindow(Request $request, \App\Services\Talent\Windows $w): JsonResponse
+    {
+        return response()->json(['data' => \App\Services\Talent\Windows::row($w->save(null, $request->user(), $request->all()), true)], 201);
+    }
+
+    public function updateWindow(Request $request, \App\Services\Talent\Windows $w, int $id): JsonResponse
+    {
+        return response()->json(['data' => \App\Services\Talent\Windows::row($w->save(\App\Models\TalentWindow::findOrFail($id), $request->user(), $request->all()), true)]);
+    }
+
+    public function windowStatus(Request $request, \App\Services\Talent\Windows $w, int $id): JsonResponse
+    {
+        $v = $request->validate(['status' => ['required', 'in:published,closed,draft']]);
+        return response()->json(['data' => \App\Services\Talent\Windows::row($w->status(\App\Models\TalentWindow::findOrFail($id), $v['status']), true)]);
+    }
+
+    public function outcomes(): JsonResponse
+    {
+        return response()->json(['data' => \App\Services\Talent\Windows::outcomes()]);
+    }
+
+    public function assessments(): JsonResponse
+    {
+        $rows = \App\Models\TalentAssessment::with('profile')->latest('id')->limit(300)->get();
+        $graduates = TalentVerification::with('profile')->where('status', 'verified')->get()->unique('talent_profile_id')
+            ->map(fn ($v) => ['id' => $v->talent_profile_id, 'name' => $v->profile?->name, 'major' => $v->entry['major'] ?? null])->values();
+        return response()->json(['data' => $rows->map(fn ($a) => ['id' => $a->id, 'profile_id' => $a->talent_profile_id, 'name' => $a->profile?->name, 'skill' => $a->skill, 'score' => $a->score, 'passed' => $a->passed,
+            'assessed_on' => $a->assessed_on->toDateString(), 'note' => $a->note, 'status' => $a->status])->values(), 'graduates' => $graduates]);
+    }
+
+    public function assess(Request $request, \App\Services\Talent\Windows $w): JsonResponse
+    {
+        $a = $w->assess($request->user(), $request->all());
+        return response()->json(['data' => ['id' => $a->id]], 201);
+    }
+
+    public function revokeAssessment(\App\Services\Talent\Windows $w, int $id): JsonResponse
+    {
+        $w->revokeAssessment(\App\Models\TalentAssessment::findOrFail($id));
+        return response()->json(['ok' => true]);
+    }
+
     public function matched(Request $request): JsonResponse
     {
         return response()->json(['verified' => $this->inst->verifyMatched($request->user())]);

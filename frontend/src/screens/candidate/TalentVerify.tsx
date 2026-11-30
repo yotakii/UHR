@@ -31,6 +31,8 @@ export function TalentVerify({ p }: { p: TalentProfile }) {
       </li> })}</ul>}
     {p.verifications.some(v => ['rejected', 'revoked'].includes(v.status)) && <ul className="mt-3 text-[12px] space-y-1">{p.verifications.filter(v => ['rejected', 'revoked'].includes(v.status)).slice(0, 5).map(v =>
       <li key={v.id} className="text-ink-2"><Badge tone={VSTATUS[v.status][1]}>{bi(VSTATUS[v.status][0], lang)}</Badge> {v.entry.major} — {bi(v.institution, lang)}{v.note ? `: ${v.note}` : ''}</li>)}</ul>}
+    {p.assessments.length > 0 && <div className="mt-3"><div className="text-[13px] font-semibold mb-1">{L('تقييمات الكفاءة', 'Competency assessments')}</div>
+      <ul className="flex flex-wrap gap-1.5">{p.assessments.map((a, i) => <li key={i}><Badge tone="info">{a.skill} · <span className="num">{a.score}/100</span> · {bi(a.by, lang)}</Badge></li>)}</ul></div>}
     {open !== null && <VerifyModal p={p} index={open} cohort={cohort} preset={info?.institution_id} onClose={() => { setOpen(null); if (cohort) setQuery({ cohort: undefined }) }} />}
   </Panel>
 }

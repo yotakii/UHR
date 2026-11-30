@@ -11,12 +11,13 @@ import {
 import { Badge, Btn, Empty, Field, Modal, PageHead, Panel, Tabs, toast } from '../../../ui/kit'
 import { DecisionDialog } from '../../../ui/decision'
 import { QR } from '../../../ui/vault'
+import { AssessmentsTab, OutcomesTab, WindowsTab } from './InstituteMore'
 
 /** المؤسسة التعليمية على UHR TALENT (29c): الدفعات وقوائم الخريجين ورابط الدعوة، طلبات توثيق المؤهل، وترشيح الأوائل */
 export function Institute() {
   const L = useL()
   const route = useRoute()
-  const tab = route.query.tab === 'requests' ? 'requests' : 'cohorts'
+  const tab = (['requests', 'windows', 'outcomes', 'assessments'] as const).find(t => t === route.query.tab) ?? 'cohorts'
   const cohortId = route.query.cohort ? Number(route.query.cohort) : null
   const { data } = useInstitute()
   const [form, setForm] = useState(false)
@@ -29,8 +30,8 @@ export function Institute() {
       {kpi(s?.members, L('خريجون في القوائم', 'Graduates listed'))}{kpi(s?.claimed, L('أنشؤوا ملفاتهم', 'Created profiles'))}{kpi(s?.verified, L('مؤهلات موثّقة', 'Verified'))}
       {kpi(s?.published, L('منشورة للجهات', 'Published'))}{kpi(s?.intros, L('طلبات تعارف وصلتهم', 'Introductions received'))}{kpi(s?.accepted, L('تعارفات مقبولة', 'Accepted'))}
     </div>
-    <Tabs value={tab} onChange={v => setQuery({ tab: v === 'cohorts' ? undefined : v, cohort: undefined })} tabs={[{ v: 'cohorts', label: L('الدفعات', 'Cohorts') }, { v: 'requests', label: L('طلبات التوثيق', 'Verification requests'), count: s?.pending }]} />
-    {tab === 'requests' ? <Requests canDecide={!!data?.can.decide} /> : cohortId ? <CohortView id={cohortId} canEdit={!!data?.can.edit} canDecide={!!data?.can.decide} /> :
+    <Tabs value={tab} onChange={v => setQuery({ tab: v === 'cohorts' ? undefined : v, cohort: undefined })} tabs={[{ v: 'cohorts', label: L('الدفعات', 'Cohorts') }, { v: 'requests', label: L('طلبات التوثيق', 'Verification requests'), count: s?.pending }, { v: 'windows', label: L('نوافذ التوظيف', 'Hiring windows') }, { v: 'assessments', label: L('تقييمات الكفاءة', 'Assessments') }, { v: 'outcomes', label: L('النتائج', 'Outcomes') }]} />
+    {tab === 'windows' ? <WindowsTab canEdit={!!data?.can.edit} canDecide={!!data?.can.decide} /> : tab === 'outcomes' ? <OutcomesTab /> : tab === 'assessments' ? <AssessmentsTab canDecide={!!data?.can.decide} /> : tab === 'requests' ? <Requests canDecide={!!data?.can.decide} /> : cohortId ? <CohortView id={cohortId} canEdit={!!data?.can.edit} canDecide={!!data?.can.decide} /> :
       !data ? <div className="h-32 rounded-2xl border border-line bg-surface animate-pulse" /> : data.cohorts.length === 0 ? <Panel><Empty title={L('لا دفعات بعد', 'No cohorts yet')}>{L('أنشئ دفعة ثم ارفع قائمة خريجيها.', 'Create a cohort, then upload its graduate list.')}</Empty></Panel> :
       <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(280px,1fr))]">{data.cohorts.map(c => <button key={c.id} onClick={() => setQuery({ cohort: String(c.id) })} className="hoverlift text-start rounded-2xl border border-line bg-surface p-4">
         <div className="flex items-center gap-2"><b className="flex-1 truncate">{c.name}</b><Badge tone={c.status === 'open' ? 'brand' : 'neutral'}>{c.status === 'open' ? L('مفتوحة', 'Open') : L('مغلقة', 'Closed')}</Badge></div>

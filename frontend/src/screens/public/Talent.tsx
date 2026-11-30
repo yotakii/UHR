@@ -5,7 +5,7 @@ import { useMe } from '../../lib/session'
 import { navigate, useRoute } from '../../lib/router'
 import { setMeta } from '../../lib/seo'
 import { ApiError } from '../../lib/api'
-import { useCohortInfo, useTalentLanding, useTalentRegister } from '../../lib/talent'
+import { WINDOW_PHASE, useCohortInfo, usePublicWindows, useTalentLanding, useTalentRegister } from '../../lib/talent'
 import { Btn, Field, Panel } from '../../ui/kit'
 import { PasswordFields, passwordOk } from '../../ui/password'
 
@@ -51,6 +51,8 @@ export function TalentLanding() {
       </div>
     </section>
 
+    <Windows />
+
     <section>
       <h2 className="text-[18px] font-bold mb-3">{L('كيف يعمل؟', 'How it works')}</h2>
       <ol className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(230px,1fr))]">{steps.map(([ic, t, s], i) =>
@@ -74,6 +76,22 @@ export function TalentLanding() {
         <p className="mt-2 text-[12px] text-ink-3">{L('الشارة تعني الاشتراك فقط، ولا تعني توثيقاً أو توصية.', 'The badge means a subscription only — not verification or a recommendation.')}</p></div>
     </section>
   </div>
+}
+
+/** نوافذ التوظيف الجارية والقادمة — وقاعدة الوصول المبكر معلنة */
+function Windows() {
+  const L = useL(); const lang = useLang()
+  const ws = usePublicWindows().data
+  if (!ws?.length) return null
+  return <section>
+    <h2 className="text-[18px] font-bold mb-3">{L('نوافذ التوظيف', 'Hiring windows')}</h2>
+    <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(280px,1fr))]">{ws.map(w => <article key={w.id} className="rounded-2xl border border-line bg-surface p-4 text-[13px] space-y-1">
+      <div className="flex items-center gap-2"><b className="text-[15px] flex-1">{w.title}</b><span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${w.phase === 'open' ? 'bg-brand-soft text-brand-2' : 'bg-info-soft text-info'}`}>{bi(WINDOW_PHASE[w.phase][0], lang)}</span></div>
+      <div className="text-ink-2">{bi(w.institution, lang)} · <span className="num">{w.graduates}</span> {L('خريجاً', 'graduates')}</div>
+      <div className="text-ink-3">{w.starts_on} — {w.ends_on}</div>
+      {w.early_days > 0 && <div className="text-ink-3">{L(`وصول مبكر معلن: ${w.early_days} أيام قبل البداية لـ`, `Published early access: ${w.early_days} days before the start for`)} {w.partners.map(p => lang === 'en' ? p.en : p.ar).join('، ')}</div>}
+    </article>)}</div>
+  </section>
 }
 
 /** إنشاء حساب + بدء الملف (موافقة إنشاء الملف وإقرار العمر) */

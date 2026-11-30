@@ -24,7 +24,7 @@ export interface TalentProfile {
   education: Education[]; experience: Experience[]; skills: Skill[]; languages: Language[]; courses: Course[]; projects: Project[]; preferences: Preferences
   consents: { profile: Consent | null; showcase: Consent | null; marketing: Consent | null }
   photo_file_id: number | null; cv_file_id: number | null; published_at: string | null; premium: { active: boolean; until: string | null }; updated_at: string
-  verified: VBadge[]; verifications: MyVerification[]
+  verified: VBadge[]; verifications: MyVerification[]; assessments: V3[]
 }
 export interface Package { key: string; ar: string; en: string; days: number; amount: number; currency: string }
 export interface Bank { name: string; holder: string; account: string; iban: string; note_ar: string; note_en: string }
@@ -95,7 +95,7 @@ export async function exportTalent() {
 // لوحة المنصة
 export interface TalentRow { id: number; name: string; name_en: string | null; email: string; headline: string | null; governorate: string | null; status: string; completeness: number; premium: boolean; premium_until: string | null; updated_at: string }
 export interface TalentAdmin { requests: PremiumRequest[]; profiles: TalentRow[]; counts: { pending: number; profiles: number; published: number; premium: number; paid_month: Record<string, number> }; governorates: Gov[] }
-export interface TalentCfg { enabled: boolean; min_age: number; consent_version: string; publish_min: number; skills: string[]; intro: { expire_days: number; remind_hours: number; block_days: number; salary_ratio: number; daily_views: number; daily_intros: number; open_registration: boolean }; match: { skills: number; role: number; degree: number; place: number; languages: number }; commission: { fee_model: 'percent' | 'fixed'; fee_value: number; cap: number; currency: string; protection_days: number; guarantee_days: number; payment_days: number }; premium: { enabled: boolean; remind_days: number; packages: Package[]; bank: Bank; qr_file_id: number | null } }
+export interface TalentCfg { enabled: boolean; min_age: number; consent_version: string; publish_min: number; skills: string[]; intro: { expire_days: number; remind_hours: number; block_days: number; salary_ratio: number; daily_views: number; daily_intros: number; open_registration: boolean }; match: { skills: number; role: number; degree: number; place: number; languages: number }; reports: { k_min: number }; commission: { fee_model: 'percent' | 'fixed'; fee_value: number; cap: number; currency: string; protection_days: number; guarantee_days: number; payment_days: number }; premium: { enabled: boolean; remind_days: number; packages: Package[]; bank: Bank; qr_file_id: number | null } }
 const pRefresh = () => queryClient.invalidateQueries({ queryKey: ['platform', 'talent'] })
 export const useTalentAdmin = (status: string, q: string) => useQuery({ queryKey: ['platform', 'talent', status, q], placeholderData: p => p,
   queryFn: () => api<{ data: TalentAdmin }>(`/platform/talent?status=${status}&q=${encodeURIComponent(q)}`).then(r => r.data) })
@@ -113,7 +113,7 @@ export interface TalentCard {
   education: { degree: Degree; major: string; institution: string; year: number | null; ongoing: boolean; verified: boolean }[]
   experience: { type: ExpType; role: string; months: number; current: boolean; description?: string | null }[]; experience_months: number
   skills: Skill[]; languages: Language[]; preferences: { roles: string[]; contracts: Contract[]; governorates: Gov[]; relocate: boolean; available_from: string | null }
-  completeness: number; premium: boolean; updated_at: string; verified: { index: number; level: string; institution: Bi; honors: boolean }[]; shortlisted: boolean; note: string | null; match?: MatchInfo | null
+  completeness: number; premium: boolean; updated_at: string; assessments: V3[]; verified: { index: number; level: string; institution: Bi; honors: boolean }[]; shortlisted: boolean; note: string | null; match?: MatchInfo | null
   courses?: Course[]; projects?: { title: string; description: string | null }[]; intros?: IntroRow[]
 }
 export type IntroStatus = 'sent' | 'viewed' | 'accepted' | 'declined' | 'expired' | 'withdrawn'
@@ -130,13 +130,13 @@ export interface DiscoverJob { id: number; code: string; title: Bi; salary_min: 
 export interface DiscoverPage {
   data: TalentCard[]; total: number; jobs: DiscoverJob[]; governorates: Gov[]
   limits: { views: number; views_used: number; intros: number; intros_used: number; salary_ratio: number; expire_days: number }
-  counts: { shortlist: number; open: number; accepted: number }; can: { send: boolean }; agreement: Agreement
+  counts: { shortlist: number; open: number; accepted: number }; can: { send: boolean }; agreement: Agreement; windows: TWindow[]
 }
 export const INTRO_STATUS: Record<IntroStatus, [Bi, 'brass' | 'brand' | 'danger' | 'neutral' | 'info']> = {
   sent: [{ ar: 'أُرسل', en: 'Sent' }, 'info'], viewed: [{ ar: 'شوهد — بانتظار الرد', en: 'Seen — awaiting reply' }, 'brass'], accepted: [{ ar: 'مقبول', en: 'Accepted' }, 'brand'],
   declined: [{ ar: 'اعتذر', en: 'Declined' }, 'danger'], expired: [{ ar: 'انتهت المهلة', en: 'Expired' }, 'neutral'], withdrawn: [{ ar: 'مسحوب', en: 'Withdrawn' }, 'neutral'] }
 
-export type DiscoverFilters = { q?: string; job?: string; governorate?: string; degree?: string; contract?: string; language?: string; shortlist?: string; verified?: string }
+export type DiscoverFilters = { q?: string; job?: string; governorate?: string; degree?: string; contract?: string; language?: string; shortlist?: string; verified?: string; window?: string }
 const qs = (f: Record<string, string | undefined>) => new URLSearchParams(Object.entries(f).filter(([, v]) => v !== undefined && v !== '') as [string, string][]).toString()
 export const useDiscover = (f: DiscoverFilters) => useQuery({ queryKey: ['talent', 'discover', f], placeholderData: p => p, queryFn: () => api<DiscoverPage>(`/hr/talent?${qs(f)}`) })
 export const useTalentCard = (id: number | null, job?: string) => useQuery({ queryKey: ['talent', 'card', id, job], enabled: !!id, retry: false,
@@ -222,3 +222,23 @@ export const useFeeAction = () => useMutation({ mutationFn: (v: { id: number; ac
 export const useManualPlacement = () => useMutation({ mutationFn: (v: { id: number; monthly_salary: number; salary_currency: string; start_date: string; note: string }) => api(`/platform/talent/intros/${v.id}/placement`, { json: v }), onSuccess: pRefresh })
 export const useAgreements = () => useQuery({ queryKey: ['platform', 'talent', 'agreements'], queryFn: () => api<{ data: { id: number; name: Bi; plan: string; agreement: Agreement }[]; defaults: Agreement }>('/platform/talent/agreements') })
 export const useSaveAgreement = () => useMutation({ mutationFn: (v: { id: number } & Omit<Agreement, 'custom' | 'payment_days'>) => api(`/platform/talent/agreements/${v.id}`, { method: 'PUT', json: v }), onSuccess: pRefresh })
+
+// ─── 29e: نوافذ التوظيف، تقييمات الكفاءة V3، نتائج الدفعات، التقارير المجمّعة ───
+export interface TWindow { id: number; title: string; description: string | null; starts_on: string; ends_on: string; status: 'draft' | 'published' | 'closed'; phase: 'draft' | 'closed' | 'upcoming' | 'open' | 'ended'
+  sectors: string[]; early_days: number; partners: { id: number; ar: string; en: string }[]; institution: Bi; graduates: number; cohort_ids?: number[]; partner_ids?: number[] }
+export interface V3 { level: string; skill: string; score: number; on: string; by: Bi }
+export const WINDOW_PHASE: Record<TWindow['phase'], [Bi, 'brass' | 'brand' | 'neutral' | 'info']> = { draft: [{ ar: 'مسودة', en: 'Draft' }, 'neutral'], upcoming: [{ ar: 'قادمة', en: 'Upcoming' }, 'info'],
+  open: [{ ar: 'مفتوحة', en: 'Open' }, 'brand'], ended: [{ ar: 'انتهت', en: 'Ended' }, 'neutral'], closed: [{ ar: 'مغلقة', en: 'Closed' }, 'neutral'] }
+export const usePublicWindows = () => useQuery({ queryKey: ['public', 'talent-windows'], queryFn: () => api<{ data: TWindow[] }>('/public/talent/windows').then(r => r.data) })
+export const useInstWindows = () => useQuery({ queryKey: ['institute', 'windows'], queryFn: () => api<{ data: TWindow[]; cohorts: { id: number; name: string; year: number }[]; partners: { id: number; ar: string; en: string }[]; sectors: string[] }>('/hr/institute/windows') })
+export const useSaveWindow = () => useMutation({ mutationFn: (v: { id?: number; title: string; description?: string; starts_on: string; ends_on: string; cohort_ids: number[]; sectors: string[]; early_days: number; partner_ids: number[] }) =>
+  v.id ? api(`/hr/institute/windows/${v.id}`, { method: 'PUT', json: v }) : api('/hr/institute/windows', { json: v }), onSuccess: iRefresh })
+export const useWindowStatus = () => useMutation({ mutationFn: (v: { id: number; status: 'published' | 'closed' | 'draft' }) => api(`/hr/institute/windows/${v.id}/status`, { json: v }), onSuccess: iRefresh })
+export interface Outcome { id: number; name: string; year: number; members: number; claimed: number; verified: number; published: number; intros: number; accepted: number; hired: number; retained_90: number }
+export const useOutcomes = () => useQuery({ queryKey: ['institute', 'outcomes'], queryFn: () => api<{ data: Outcome[] }>('/hr/institute/outcomes').then(r => r.data) })
+export interface AssessmentRow { id: number; profile_id: number; name: string | null; skill: string; score: number; passed: boolean; assessed_on: string; note: string | null; status: 'valid' | 'revoked' }
+export const useAssessments = () => useQuery({ queryKey: ['institute', 'assessments'], queryFn: () => api<{ data: AssessmentRow[]; graduates: { id: number; name: string | null; major: string | null }[] }>('/hr/institute/assessments') })
+export const useAssess = () => useMutation({ mutationFn: (v: { profile_id: number; skill: string; score: number; passed: boolean; assessed_on: string; note?: string }) => api('/hr/institute/assessments', { json: v }), onSuccess: iRefresh })
+export const useRevokeAssessment = () => useMutation({ mutationFn: (id: number) => api(`/hr/institute/assessments/${id}/revoke`, { json: {} }), onSuccess: iRefresh })
+export interface ReportRow { group: Bi; suppressed: boolean; profiles?: number; with_intro?: number; accepted?: number; hired?: number }
+export const useTalentReport = (by: string) => useQuery({ queryKey: ['platform', 'talent', 'report', by], queryFn: () => api<{ data: { k: number; rows: ReportRow[]; total: number } }>(`/platform/talent/reports?by=${by}`).then(r => r.data) })

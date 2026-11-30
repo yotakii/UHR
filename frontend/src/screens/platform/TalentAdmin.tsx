@@ -6,11 +6,12 @@ import { ApiError } from '../../lib/api'
 import { fileUrl } from '../../lib/console'
 import { EmployerReqs, LedgerView } from './TalentEmployersAdmin'
 import { Agreements, Commissions } from './TalentCommissions'
+import { Reports } from './TalentReports'
 import { PREMIUM_STATUS, usePremiumDecide, usePremiumRevoke, useSaveTalentCfg, useTalentAdmin, useTalentCfg, useTalentQr, type PremiumRequest, type TalentCfg } from '../../lib/talent'
 import { Badge, Btn, Empty, Field, Modal, PageHead, Panel, Progress, Tabs, toast } from '../../ui/kit'
 import { DecisionDialog } from '../../ui/decision'
 
-type Tab = 'requests' | 'profiles' | 'employers' | 'commissions' | 'agreements' | 'ledger' | 'settings'
+type Tab = 'requests' | 'profiles' | 'employers' | 'commissions' | 'agreements' | 'reports' | 'ledger' | 'settings'
 
 /** لوحة المنصة «UHR TALENT»: تثبيت دفعات الظهور المميّز يدوياً، الملفات (المميّزون أولاً)، والإعدادات */
 export function TalentAdmin() {
@@ -30,7 +31,7 @@ export function TalentAdmin() {
       <Kpi label={L('منشورة', 'Published')} value={c?.published} />
       <Kpi label={L('مميّزة الآن', 'Featured now')} value={c?.premium} tone="brass" sub={c && Object.keys(c.paid_month).length ? <>{L('مثبَّت هذا الشهر:', 'Confirmed this month:')} {Object.entries(c.paid_month).map(([k, v]) => <span key={k} className="num ltr ms-1">{Number(v).toLocaleString('en')} {k}</span>)}</> : undefined} />
     </div>
-    <Tabs value={tab} onChange={v => setQuery({ tab: v === 'requests' ? undefined : v })} tabs={[{ v: 'requests', label: L('طلبات الظهور المميّز', 'Featured requests'), count: c?.pending }, { v: 'profiles', label: L('الملفات', 'Profiles') }, { v: 'employers', label: L('جهات التوظيف', 'Employers') }, { v: 'commissions', label: L('التوظيفات والعمولات', 'Placements & fees') }, { v: 'agreements', label: L('الاتفاقيات', 'Agreements') }, { v: 'ledger', label: L('سجل التعارف', 'Introduction log') }, { v: 'settings', label: L('الإعدادات', 'Settings') }]} />
+    <Tabs value={tab} onChange={v => setQuery({ tab: v === 'requests' ? undefined : v })} tabs={[{ v: 'requests', label: L('طلبات الظهور المميّز', 'Featured requests'), count: c?.pending }, { v: 'profiles', label: L('الملفات', 'Profiles') }, { v: 'employers', label: L('جهات التوظيف', 'Employers') }, { v: 'commissions', label: L('التوظيفات والعمولات', 'Placements & fees') }, { v: 'agreements', label: L('الاتفاقيات', 'Agreements') }, { v: 'reports', label: L('التقارير المجمّعة', 'Aggregate reports') }, { v: 'ledger', label: L('سجل التعارف', 'Introduction log') }, { v: 'settings', label: L('الإعدادات', 'Settings') }]} />
     {(tab === 'requests' || tab === 'profiles') && <div className="flex flex-wrap gap-2 items-center">
       <label className="relative flex-1 min-w-[220px] max-w-md"><Search size={15} className="absolute top-1/2 -translate-y-1/2 start-3 text-ink-3" />
         <input className="field ps-9" value={q} onChange={e => setQ(e.target.value)} placeholder={L('اسم، بريد، جوال أو رقم الحوالة', 'Name, email, mobile or transfer reference')} /></label>
@@ -45,6 +46,7 @@ export function TalentAdmin() {
     {tab === 'ledger' && <LedgerView />}
     {tab === 'commissions' && <Commissions />}
     {tab === 'agreements' && <Agreements />}
+    {tab === 'reports' && <Reports />}
     {tab === 'settings' && <Settings />}
   </div>
 }
@@ -152,6 +154,7 @@ function Settings() {
     <Panel title={L('عام', 'General')}><div className="grid sm:grid-cols-3 gap-3">
       <label className="flex items-center gap-2 text-[14px] sm:col-span-3"><input type="checkbox" checked={v.enabled} onChange={e => setV({ ...v, enabled: e.target.checked })} />{L('التسجيل وإنشاء الملفات مفتوح', 'Sign-up and profiles open')}</label>
       <Field label={L('الحد الأدنى للعمر', 'Minimum age')} error={err?.field('min_age')}><input type="number" className="field num" value={v.min_age} onChange={e => setV({ ...v, min_age: Number(e.target.value) })} /></Field>
+      <Field label={L('أصغر مجموعة في التقارير المجمّعة (k)', 'Smallest group in aggregate reports (k)')} error={err?.field('reports.k_min')}><input type="number" min={5} className="field num" value={v.reports.k_min} onChange={e => setV({ ...v, reports: { k_min: Number(e.target.value) } })} /></Field>
       <Field label={L('الاكتمال المطلوب للنشر %', 'Completeness to publish %')} error={err?.field('publish_min')}><input type="number" className="field num" value={v.publish_min} onChange={e => setV({ ...v, publish_min: Number(e.target.value) })} /></Field>
     </div></Panel>
     <Panel title={L('الظهور المميّز', 'Featured listing')}><div className="space-y-4">

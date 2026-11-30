@@ -122,6 +122,23 @@ class TalentAdminController extends Controller
         return response()->json(['data' => $pl->saveAgreement($id, $request->user(), $request->all())]);
     }
 
+    // 29e — تقرير مجمّع بلا بيانات فردية (للجهات الرسمية والمانحين)
+    public function reports(Request $request)
+    {
+        $by = $request->validate(['by' => ['nullable', 'in:governorate,major'], 'export' => ['nullable', 'boolean']])['by'] ?? 'governorate';
+        $r = \App\Services\Talent\Windows::report($by);
+        if (! $request->boolean('export')) return response()->json(['data' => $r]);
+        \App\Support\Audit::record('platform.talent_report', null, null, ['by' => $by]);
+        $path = storage_path('app/private/tmp/talent-report-'.\Illuminate\Support\Str::random(8).'.xlsx');
+        @mkdir(dirname($path), 0775, true);
+        $w = new \OpenSpout\Writer\XLSX\Writer(); $w->openToFile($path);
+        $w->addRow(\OpenSpout\Common\Entity\Row::fromValues([$by === 'governorate' ? 'المحافظة' : 'التخصص', 'ملفات منشورة', 'وصلها طلب تعارف', 'قبلت تعارفاً', 'توظيفات']));
+        foreach ($r['rows'] as $x) $w->addRow(\OpenSpout\Common\Entity\Row::fromValues($x['suppressed'] ? [$x['group']['ar'], '< '.$r['k'], '', '', ''] : [$x['group']['ar'], $x['profiles'], $x['with_intro'], $x['accepted'], $x['hired']]));
+        $w->addRow(\OpenSpout\Common\Entity\Row::fromValues(["المجموعات الأصغر من {$r['k']} مخفية لحماية الخصوصية"]));
+        $w->close();
+        return response()->download($path, "uhr-talent-report-{$by}.xlsx")->deleteFileAfterSend();
+    }
+
     public function settings(): JsonResponse
     {
         return response()->json(['data' => Passport::cfg(), 'defaults' => \App\Support\Settings::PLATFORM_DEFAULTS['talent'], 'ready' => Premium::ready()]);
