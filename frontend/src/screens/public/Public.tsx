@@ -17,6 +17,7 @@ import { CompanyLogo } from './parts'
 import { VolunteerSignup, ExpertSignup, VerifyCertificate } from './ExternalsPublic'
 import { Track } from './Track'
 import { TalentJoin, TalentLanding } from './Talent'
+import { TalentEmployers } from './TalentEmployers'
 
 /** صفحات الزائر: البوابة، فرص العمل، صفحة الشركة، صفحة الشاغر، التقديم، الدخول */
 export const PUBLIC_PAGES = ['', 'jobs', 'c', 'apply', 'applied', 'login', 'forgot', 'reset', 'activate', 'test', 'track', 'volunteer', 'experts', 'verify', 'td-survey', 'td-verify', 'td-approve', 'td-commit', 'handoff', 'talent']
@@ -47,6 +48,7 @@ export function Public() {
         : page === 'forgot' ? <Forgot />
         : page === 'track' ? <Track />
         : page === 'talent' && parts[1] === 'join' ? <TalentJoin />
+        : page === 'talent' && parts[1] === 'employers' ? <TalentEmployers />
         : page === 'talent' ? <TalentLanding />
         : page === 'volunteer' && parts[1] ? <VolunteerSignup token={parts[1]} />
         : page === 'experts' && parts[1] === 'join' && parts[2] ? <ExpertSignup slug={parts[2]} />

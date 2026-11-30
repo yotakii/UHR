@@ -40,6 +40,8 @@ class Passport
         $s = Settings::platform('talent') ?? [];
         $out = array_merge($d, array_intersect_key($s, $d));
         $out['premium'] = array_merge($d['premium'], array_intersect_key($s['premium'] ?? [], $d['premium']));
+        $out['match'] = array_merge($d['match'], array_intersect_key($s['match'] ?? [], $d['match']));
+        $out['intro'] = array_merge($d['intro'], array_intersect_key($s['intro'] ?? [], $d['intro']));
         $out['premium']['bank'] = array_merge($d['premium']['bank'], array_intersect_key($s['premium']['bank'] ?? [], $d['premium']['bank']));
         return $out;
     }
@@ -234,7 +236,7 @@ class Passport
         return $p->refresh();
     }
 
-    public static function store(UploadedFile $f, string $dir, int $userId): int
+    public static function store(UploadedFile $f, string $dir, ?int $userId): int
     {
         $path = $f->storeAs($dir.'/'.now()->format('Y/m'), Str::uuid().'.'.strtolower($f->getClientOriginalExtension() ?: $f->extension()), 'local');
         return StoredFile::create(['disk' => 'local', 'path' => $path, 'name' => $f->getClientOriginalName(), 'size' => $f->getSize(), 'mime' => $f->getMimeType(), 'uploaded_by' => $userId])->id;

@@ -11,6 +11,7 @@ import {
 } from '../../lib/talent'
 import { Avatar, Badge, Btn, Empty, Field, Modal, Panel, Progress, toast } from '../../ui/kit'
 import { ConfirmSend } from '../../ui/decision'
+import { TalentIntros } from './TalentIntros'
 
 /** UHR TALENT (29a) — «ملفي المهني»: معالج تسع خطوات، الموافقات والنشر، السيرة الذاتية، والظهور المميّز */
 export function PassportApp() {
@@ -84,6 +85,7 @@ function Overview({ page, p }: { page: TalentPage; p: TalentProfile }) {
       {page.premium?.ready && <Btn icon={<Sparkles size={15} />} onClick={() => setPremium(true)}>{p.premium.active ? L('تجديد الظهور المميّز', 'Renew featured listing') : L('اجعل ملفي مميّزاً', 'Feature my profile')}</Btn>}
     </div>
     {page.premium && page.premium.requests.some(r => r.status === 'pending') && <div className="rounded-xl border border-brass/40 bg-brass-soft/40 px-4 py-3 text-[13px]">{L('طلب الاشتراك المميّز قيد المراجعة — سيصلك إشعار عند تثبيت الدفع.', 'Your featured-listing request is under review — you will be notified when the payment is confirmed.')} <button className="underline text-brand" onClick={() => setPremium(true)}>{L('التفاصيل', 'Details')}</button></div>}
+    <TalentIntros phone={p.phone} />
     <Panel title={L('أقسام الملف', 'Profile sections')} pad={false}>
       <ul className="divide-y divide-line">{STEPS.slice(0, 8).map((s, i) => <li key={s.key}>
         <a href={`/my/passport?step=${i + 1}`} className="flex items-center gap-3 px-5 py-3 hover:bg-sub">
@@ -311,7 +313,7 @@ function PrivacyPanel({ p }: { p: TalentProfile }) {
   const err = del.error instanceof ApiError ? del.error : null
   return <Panel title={L('خصوصيتي', 'My privacy')}>
     <div className="space-y-3 text-[14px]">
-      <p className="text-ink-2">{p.consents.showcase ? L('وافقت على عرض ملفك دون هويتك. لم تصلك طلبات تعارف بعد — ستظهر هنا عند تفعيلها لجهات التوظيف.', 'You agreed to show your profile anonymously. No introduction requests yet — they will appear here once employers are enabled.') : L('ملفك خاص ولا تراه أي جهة.', 'Your profile is private and no employer can see it.')}</p>
+      <p className="text-ink-2">{p.consents.showcase ? L('وافقت على عرض ملفك لجهات التوظيف دون هويتك. طلبات التعارف تظهر في الأعلى.', 'You agreed to show your profile to employers anonymously. Introduction requests appear above.') : L('ملفك خاص ولا تراه أي جهة.', 'Your profile is private and no employer can see it.')}</p>
       <div className="flex flex-wrap gap-2"><Btn icon={<Download size={15} />} onClick={() => void exportTalent()}>{L('تصدير بياناتي', 'Export my data')}</Btn>
         {!open && <Btn kind="danger" icon={<Trash2 size={15} />} onClick={() => setOpen(true)}>{L('حذف ملفي المهني', 'Delete my profile')}</Btn>}</div>
       {open && <form className="flex flex-wrap items-end gap-3" onSubmit={e => { e.preventDefault(); del.mutate(pw, { onSuccess: () => { toast(L('حُذف ملفك المهني', 'Your profile was deleted')); navigate('/my') } }) }}>

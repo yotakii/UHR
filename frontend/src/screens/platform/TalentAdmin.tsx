@@ -4,11 +4,12 @@ import { useL, useLang, bi, fmtDate } from '../../lib/store'
 import { setQuery, useRoute } from '../../lib/router'
 import { ApiError } from '../../lib/api'
 import { fileUrl } from '../../lib/console'
+import { EmployerReqs, LedgerView } from './TalentEmployersAdmin'
 import { PREMIUM_STATUS, usePremiumDecide, usePremiumRevoke, useSaveTalentCfg, useTalentAdmin, useTalentCfg, useTalentQr, type PremiumRequest, type TalentCfg } from '../../lib/talent'
 import { Badge, Btn, Empty, Field, Modal, PageHead, Panel, Progress, Tabs, toast } from '../../ui/kit'
 import { DecisionDialog } from '../../ui/decision'
 
-type Tab = 'requests' | 'profiles' | 'settings'
+type Tab = 'requests' | 'profiles' | 'employers' | 'ledger' | 'settings'
 
 /** لوحة المنصة «UHR TALENT»: تثبيت دفعات الظهور المميّز يدوياً، الملفات (المميّزون أولاً)، والإعدادات */
 export function TalentAdmin() {
@@ -28,17 +29,19 @@ export function TalentAdmin() {
       <Kpi label={L('منشورة', 'Published')} value={c?.published} />
       <Kpi label={L('مميّزة الآن', 'Featured now')} value={c?.premium} tone="brass" sub={c && Object.keys(c.paid_month).length ? <>{L('مثبَّت هذا الشهر:', 'Confirmed this month:')} {Object.entries(c.paid_month).map(([k, v]) => <span key={k} className="num ltr ms-1">{Number(v).toLocaleString('en')} {k}</span>)}</> : undefined} />
     </div>
-    <Tabs value={tab} onChange={v => setQuery({ tab: v === 'requests' ? undefined : v })} tabs={[{ v: 'requests', label: L('طلبات الظهور المميّز', 'Featured requests'), count: c?.pending }, { v: 'profiles', label: L('الملفات', 'Profiles') }, { v: 'settings', label: L('الإعدادات', 'Settings') }]} />
-    {tab !== 'settings' && <div className="flex flex-wrap gap-2 items-center">
+    <Tabs value={tab} onChange={v => setQuery({ tab: v === 'requests' ? undefined : v })} tabs={[{ v: 'requests', label: L('طلبات الظهور المميّز', 'Featured requests'), count: c?.pending }, { v: 'profiles', label: L('الملفات', 'Profiles') }, { v: 'employers', label: L('جهات التوظيف', 'Employers') }, { v: 'ledger', label: L('سجل التعارف', 'Introduction log') }, { v: 'settings', label: L('الإعدادات', 'Settings') }]} />
+    {(tab === 'requests' || tab === 'profiles') && <div className="flex flex-wrap gap-2 items-center">
       <label className="relative flex-1 min-w-[220px] max-w-md"><Search size={15} className="absolute top-1/2 -translate-y-1/2 start-3 text-ink-3" />
         <input className="field ps-9" value={q} onChange={e => setQ(e.target.value)} placeholder={L('اسم، بريد، جوال أو رقم الحوالة', 'Name, email, mobile or transfer reference')} /></label>
       {tab === 'requests' && <select className="field !w-auto" value={status} onChange={e => setQuery({ status: e.target.value === 'pending' ? undefined : e.target.value })}>
         {(['pending', 'paid', 'rejected', 'cancelled', 'all'] as const).map(s => <option key={s} value={s}>{s === 'all' ? L('الكل', 'All') : bi(PREMIUM_STATUS[s][0], lang)}</option>)}</select>}
     </div>}
     {error && <Panel><Empty title={L('تعذّر التحميل', 'Could not load')} action={<Btn onClick={() => refetch()}>{L('إعادة المحاولة', 'Retry')}</Btn>}>{error.message}</Empty></Panel>}
-    {isLoading && tab !== 'settings' && <div className="h-40 rounded-2xl border border-line bg-surface animate-pulse" />}
+    {isLoading && (tab === 'requests' || tab === 'profiles') && <div className="h-40 rounded-2xl border border-line bg-surface animate-pulse" />}
     {tab === 'requests' && data && (data.requests.length ? <div className="grid gap-3">{data.requests.map(r => <RequestCard key={r.id} r={r} focus={route.query.id === String(r.id)} />)}</div> : <Panel><Empty title={L('لا طلبات هنا', 'No requests here')} /></Panel>)}
     {tab === 'profiles' && data && <Profiles rows={data.profiles} govs={data.governorates} />}
+    {tab === 'employers' && <EmployerReqs />}
+    {tab === 'ledger' && <LedgerView />}
     {tab === 'settings' && <Settings />}
   </div>
 }
@@ -177,6 +180,18 @@ function Settings() {
         {qrId && <Btn size="sm" kind="ghost" onClick={() => qr.mutate(null)}>{L('إزالة', 'Remove')}</Btn>}
         <input ref={ref} type="file" hidden accept="image/png,image/jpeg,image/webp" onChange={e => { const f = e.target.files?.[0]; if (f) qr.mutate(f, { onSuccess: () => toast(L('حُفظ رمز QR', 'QR saved')), onError: x => toast(x.message) }); e.target.value = '' }} /></div>
     </div></Panel>
+    <Panel title={L('طلبات التعارف وجهات التوظيف', 'Introductions & employers')}><div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(180px,1fr))]">
+      <label className="flex items-center gap-2 text-[14px] col-span-full"><input type="checkbox" checked={v.intro.open_registration} onChange={e => setV({ ...v, intro: { ...v.intro, open_registration: e.target.checked } })} />{L('تسجيل جهات التوظيف من البوابة مفتوح', 'Employer sign-up from the portal is open')}</label>
+      {([['expire_days', L('مهلة الرد (أيام)', 'Reply period (days)')], ['remind_hours', L('التذكير قبل الانتهاء (ساعات)', 'Reminder before expiry (hours)')], ['block_days', L('المنع بعد الاعتذار (أيام)', 'Wait after a decline (days)')],
+        ['salary_ratio', L('أقصى نسبة أعلى/أدنى للراتب', 'Max salary high/low ratio')], ['daily_views', L('مشاهدات الجهة يومياً', 'Employer views per day')], ['daily_intros', L('طلبات الجهة يومياً', 'Employer requests per day')]] as const).map(([k, t]) =>
+        <Field key={k} label={t} error={err?.field(`intro.${k}`)}><input type="number" min={0} step={k === 'salary_ratio' ? 0.5 : 1} className="field num" value={v.intro[k]} onChange={e => setV({ ...v, intro: { ...v.intro, [k]: Number(e.target.value) } })} /></Field>)}
+    </div>
+      <div className="mt-4 font-semibold text-[14px]">{L('أوزان الملاءمة للوظيفة (المجموع 100)', 'Job-fit weights (total 100)')} <span className={`num ${Object.values(v.match).reduce((a, b) => a + b, 0) === 100 ? 'text-ink-3' : 'text-danger'}`}>{Object.values(v.match).reduce((a, b) => a + b, 0)}</span></div>
+      <div className="mt-2 grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(140px,1fr))]">{([['skills', L('المهارات', 'Skills')], ['role', L('المسمى', 'Role')], ['degree', L('المؤهل', 'Degree')], ['place', L('المكان', 'Location')], ['languages', L('اللغات', 'Languages')]] as const).map(([k, t]) =>
+        <Field key={k} label={t}><input type="number" min={0} max={100} className="field num" value={v.match[k]} onChange={e => setV({ ...v, match: { ...v.match, [k]: Number(e.target.value) } })} /></Field>)}</div>
+      {err?.field('match') && <div className="text-[13px] text-danger mt-2">{err.field('match')}</div>}
+      <p className="text-[12px] text-ink-3 mt-2">{L('الجنس والعمر والجنسية والصورة والاسم لا تدخل في الملاءمة، والاشتراك المميّز لا يغيّرها.', 'Gender, age, nationality, photo and name never enter the fit, and featured status does not change it.')}</p>
+    </Panel>
     <Panel title={L('اقتراحات المهارات', 'Skill suggestions')} sub={L('تظهر لأصحاب الملفات أثناء إضافة المهارات.', 'Shown to profile owners while adding skills.')}>
       <div className="flex gap-2 mb-2"><input className="field flex-1" value={skill} maxLength={60} onChange={e => setSkill(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && skill.trim()) { e.preventDefault(); setV({ ...v, skills: [...v.skills, skill.trim()] }); setSkill('') } }} />
         <Btn icon={<Plus size={14} />} disabled={!skill.trim()} onClick={() => { setV({ ...v, skills: [...v.skills, skill.trim()] }); setSkill('') }}>{L('إضافة', 'Add')}</Btn></div>

@@ -92,6 +92,7 @@ Route::prefix('public')->group(function () {
 // UHR TALENT (29a): الصفحة العامة والتسجيل، و«جواز الموهبة» لصاحب الحساب العام مع «الظهور المميّز»
 Route::get('/public/talent', [\App\Http\Controllers\Api\TalentController::class, 'landing']);
 Route::post('/public/talent/register', [\App\Http\Controllers\Api\TalentController::class, 'register'])->middleware('throttle:6,10,talent-register');
+Route::post('/public/talent/employers', [\App\Http\Controllers\Api\TalentController::class, 'employer'])->middleware('throttle:5,10,talent-employer');
 Route::middleware(['auth', 'fresh', 'portal:candidate'])->prefix('me/talent')->controller(\App\Http\Controllers\Api\TalentController::class)->group(function () {
     Route::get('/', 'show');
     Route::post('/start', 'start');
@@ -106,6 +107,20 @@ Route::middleware(['auth', 'fresh', 'portal:candidate'])->prefix('me/talent')->c
     Route::post('/premium', 'requestPremium')->middleware('throttle:10,1');
     Route::post('/premium/{id}/receipt', 'attachReceipt')->whereNumber('id')->middleware('throttle:10,1');
     Route::post('/premium/{id}/cancel', 'cancelPremium')->whereNumber('id');
+    // 29b — طلبات التعارف: القبول (يكشف الهوية لتلك الجهة وحدها)، الاعتذار برمز سبب، حظر جهة
+    Route::get('/intros', 'intros');
+    Route::post('/intros/{id}/accept', 'accept')->whereNumber('id')->middleware('throttle:20,1');
+    Route::post('/intros/{id}/decline', 'decline')->whereNumber('id')->middleware('throttle:20,1');
+    Route::post('/blocks', 'block')->middleware('throttle:20,1');
+});
+// 29b — «اكتشاف المواهب» لجهة التوظيف
+Route::middleware(['auth', 'fresh', 'portal:hr', 'perm:talent,view'])->prefix('hr/talent')->controller(\App\Http\Controllers\Api\Hr\TalentDiscoveryController::class)->group(function () {
+    Route::get('/', 'index');
+    Route::get('/intros', 'intros');
+    Route::post('/intros', 'send')->middleware('throttle:30,1');
+    Route::post('/intros/{id}/withdraw', 'withdraw')->whereNumber('id');
+    Route::get('/{id}', 'show')->whereNumber('id')->middleware('throttle:120,1');
+    Route::post('/{id}/shortlist', 'shortlist')->whereNumber('id');
 });
 
 // الدخول والجلسة
@@ -616,6 +631,10 @@ Route::middleware(['auth', 'fresh', 'portal:platform'])->prefix('platform')->gro
     Route::get('/talent/settings', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'settings']);
     Route::put('/talent/settings', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'saveSettings']);
     Route::post('/talent/settings/qr', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'qr']);
+    Route::get('/talent/employers', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'employers']);
+    Route::post('/talent/employers/{id}/approve', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'approveEmployer'])->whereNumber('id');
+    Route::post('/talent/employers/{id}/reject', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'rejectEmployer'])->whereNumber('id');
+    Route::get('/talent/ledger', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'ledger']);
 });
 
 // الدفعة 21 — واجهة أحداث الأجهزة وبوابات الفروع: X-Device-Id + توقيع HMAC (أو X-Device-Key)، والتفعيل برمز لمرة واحدة

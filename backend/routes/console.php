@@ -87,8 +87,10 @@ Schedule::command('tasks:sweep')->dailyAt('08:15');
 // UHR TALENT (29a): تذكير صاحب الملف قبل انتهاء «الظهور المميّز» — يومياً
 Artisan::command('talent:sweep', function () {
     $this->info('Featured listings reminded: '.app(\App\Services\Talent\Premium::class)->sweep().'.');
+    $r = app(\App\Services\Talent\Intros::class)->sweep();
+    $this->info("Introductions expired: {$r['expired']}, reminded: {$r['reminded']}.");
 })->purpose('Remind talent profiles before their featured listing ends');
-Schedule::command('talent:sweep')->dailyAt('09:10');
+Schedule::command('talent:sweep')->hourly();
 
 // النسخ الاحتياطي (D-27): نسخة الخادم الكاملة يومياً في وقت إعداد المنصة — يُفحص كل 15 دقيقة
 Artisan::command('backup:run {--auto : only when due} {--company= : slug — نسخة بيانات شركة}', function () {

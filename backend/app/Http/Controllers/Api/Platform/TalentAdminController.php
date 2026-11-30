@@ -53,6 +53,37 @@ class TalentAdminController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    // 29b — تسجيل جهات التوظيف وسجل التعارف
+    public function employers(Request $request): JsonResponse
+    {
+        $s = $request->validate(['status' => ['nullable', 'in:pending,approved,rejected,all']])['status'] ?? 'pending';
+        $rows = \App\Models\TalentEmployerRequest::with('company')->when($s !== 'all', fn ($q) => $q->where('status', $s))->latest('id')->limit(300)->get();
+        return response()->json(['data' => $rows->map(fn ($r) => \App\Services\Talent\Employers::row($r))->values(), 'pending' => \App\Models\TalentEmployerRequest::where('status', 'pending')->count()]);
+    }
+
+    public function approveEmployer(Request $request, \App\Services\Talent\Employers $employers, \App\Services\Platform\CompanyProvisioner $prov, int $id): JsonResponse
+    {
+        $r = $employers->approve(\App\Models\TalentEmployerRequest::findOrFail($id), $request->user(), $request->all(), $prov);
+        return response()->json(['data' => ['slug' => $r['company']->slug, 'link' => $r['link']]]);
+    }
+
+    public function rejectEmployer(Request $request, \App\Services\Talent\Employers $employers, int $id): JsonResponse
+    {
+        $employers->reject(\App\Models\TalentEmployerRequest::findOrFail($id), $request->user(), (string) $request->input('note'));
+        return response()->json(['ok' => true]);
+    }
+
+    public function ledger(): JsonResponse
+    {
+        $rows = \App\Models\TalentLedger::latest('id')->limit(200)->get();
+        $companies = \App\Models\Company::whereIn('id', $rows->pluck('company_id')->filter()->unique())->get(['id', 'name_ar', 'name_en'])->keyBy('id');
+        return response()->json(['data' => $rows->map(fn ($r) => ['id' => $r->id, 'event' => $r->event, 'intro' => $r->payload['intro'] ?? null, 'at' => $r->at->toIso8601String(),
+            'company' => ($c = $companies[$r->company_id] ?? null) ? ['ar' => $c->name_ar, 'en' => $c->name_en] : null, 'profile' => $r->talent_profile_id ? 'TAL-'.str_pad((string) $r->talent_profile_id, 5, '0', STR_PAD_LEFT) : null,
+            'hash' => substr($r->hash, 0, 12)])->values(), 'verify' => \App\Services\Talent\Intros::verifyLedger(),
+            'stats' => ['sent' => \App\Models\TalentIntro::allCompanies()->count(), 'accepted' => \App\Models\TalentIntro::allCompanies()->where('status', 'accepted')->count(),
+                'declined' => \App\Models\TalentIntro::allCompanies()->where('status', 'declined')->count(), 'open' => \App\Models\TalentIntro::allCompanies()->whereIn('status', \App\Models\TalentIntro::OPEN)->count()]]);
+    }
+
     public function settings(): JsonResponse
     {
         return response()->json(['data' => Passport::cfg(), 'defaults' => \App\Support\Settings::PLATFORM_DEFAULTS['talent'], 'ready' => Premium::ready()]);

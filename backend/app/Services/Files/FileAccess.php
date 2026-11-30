@@ -69,6 +69,7 @@ class FileAccess
         // UHR TALENT (29a): صورة الملف وسيرته وإيصال الدفع — لصاحبها ولمشرفي المنصة؛ رمز QR للحساب البنكي — لأي حساب مسجّل
         if ($tp = \App\Models\TalentProfile::where('photo_file_id', $f->id)->orWhere('cv_file_id', $f->id)->first()) return ['module' => 'talent', 'owner' => $tp->user_id, 'label' => 'talent:'.$tp->id];
         if ($tr = \App\Models\TalentPremiumRequest::where('receipt_file_id', $f->id)->first()) return ['module' => 'talent', 'owner' => $tr->user_id, 'label' => 'talent-receipt:'.$tr->id];
+        if (\App\Models\TalentEmployerRequest::where('doc_file_id', $f->id)->exists()) return ['module' => 'talent', 'owner' => null, 'label' => 'talent-employer-doc'];
         if ((int) (\App\Services\Talent\Passport::cfg()['premium']['qr_file_id'] ?? 0) === $f->id) return ['module' => 'talent_qr', 'owner' => null, 'label' => 'talent-qr'];
         return null;
     }

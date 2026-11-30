@@ -29,7 +29,7 @@ export function TalentLanding() {
   ]
   const who: [ReactNode, string, string][] = [
     [<GraduationCap key="g" size={22} />, L('للخريجين والباحثين عن عمل', 'For graduates and job seekers'), L('ملف واحد منظّم يُرى دون واسطة، وفرص بنطاق راتب واضح.', 'One structured profile seen on merit, and offers with a clear salary range.')],
-    [<Building2 key="e" size={22} />, L('لجهات التوظيف', 'For employers'), L('مرشحون منظّمون قابلون للمقارنة، وتعارف مباشر بدل فرز مئات السير الذاتية — قريباً.', 'Structured, comparable candidates and direct introductions instead of sifting hundreds of CVs — coming soon.')],
+    [<Building2 key="e" size={22} />, L('لجهات التوظيف', 'For employers'), L('مرشحون منظّمون قابلون للمقارنة، وتعارف مباشر بدل فرز مئات السير الذاتية.', 'Structured, comparable candidates and direct introductions instead of sifting hundreds of CVs.')],
     [<Users key="i" size={22} />, L('للمعاهد والجامعات', 'For institutes and universities'), L('توثيق بيانات الخريجين ومتابعة نتائج توظيف كل دفعة — قريباً.', 'Verify graduate data and follow each cohort’s hiring outcomes — coming soon.')],
   ]
   return <div className="max-w-6xl mx-auto px-5 md:px-8 py-6 md:py-8 space-y-8">
@@ -42,7 +42,7 @@ export function TalentLanding() {
           <div className="mt-6 flex flex-wrap gap-2">
             {cta ? <a href={cta} className="h-11 px-5 rounded-xl bg-brand text-on-brand font-bold hover:brightness-110 inline-flex items-center gap-2"><FileUser size={18} />{me ? L('افتح ملفي المهني', 'Open my profile') : L('أنشئ ملفك مجاناً', 'Create your free profile')}</a>
               : <span className="text-[13px] text-show-fg/70">{L('الملف المهني متاح لحسابات الباحثين عن عمل.', 'The profile is for job-seeker accounts.')}</span>}
-            <a href="/jobs" className="h-11 px-5 rounded-xl border border-show-fg/20 font-bold hover:bg-show-fg/[.06] inline-flex items-center">{L('تصفّح فرص العمل', 'Browse jobs')}</a>
+            <a href="/talent/employers" className="h-11 px-5 rounded-xl border border-show-fg/20 font-bold hover:bg-show-fg/[.06] inline-flex items-center">{L('سجّل جهتك للتوظيف', 'Register as an employer')}</a>
           </div></div>
         <div className="grid grid-cols-2 gap-3">{stats.map(([ic, n, t], k) =>
           <div key={k} className="rounded-2xl border border-show-fg/10 bg-show-fg/[.05] p-4 text-center"><div className="icon-orb mx-auto size-12 rounded-full border border-brand/40 grid place-items-center text-brand">{ic}</div>

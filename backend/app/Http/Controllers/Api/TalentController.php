@@ -26,7 +26,8 @@ class TalentController extends Controller
         return response()->json(['data' => [
             'enabled' => (bool) $cfg['enabled'], 'min_age' => (int) $cfg['min_age'],
             'stats' => ['published' => TalentProfile::where('status', 'published')->count(), 'governorates' => TalentProfile::where('status', 'published')->whereNotNull('governorate')->distinct()->count('governorate')],
-            'premium' => Premium::ready($cfg),
+            'premium' => Premium::ready($cfg), 'employers' => (bool) $cfg['intro']['open_registration'], 'sectors' => \App\Services\Talent\Employers::SECTORS,
+            'governorates' => Passport::governorates(),
         ]]);
     }
 
@@ -128,6 +129,46 @@ class TalentController extends Controller
     {
         $this->premium->cancel($this->myRequest($request, $id));
         return $this->show($request);
+    }
+
+    // 29b — طلبات التعارف لصاحب الملف
+    public function intros(Request $request, \App\Services\Talent\Intros $intros): JsonResponse
+    {
+        return response()->json(['data' => $intros->inbox($this->mine($request))]);
+    }
+
+    public function accept(Request $request, \App\Services\Talent\Intros $intros, int $id): JsonResponse
+    {
+        $p = $this->mine($request);
+        $intros->accept($p, $this->myIntro($p, $id), $request->all());
+        return response()->json(['data' => $intros->inbox($p->refresh())]);
+    }
+
+    public function decline(Request $request, \App\Services\Talent\Intros $intros, int $id): JsonResponse
+    {
+        $p = $this->mine($request);
+        $intros->decline($p, $this->myIntro($p, $id), $request->all());
+        return response()->json(['data' => $intros->inbox($p)]);
+    }
+
+    public function block(Request $request, \App\Services\Talent\Intros $intros): JsonResponse
+    {
+        $v = $request->validate(['company_id' => ['required', 'integer'], 'block' => ['required', 'boolean']]);
+        $p = $this->mine($request);
+        $intros->block($p, (int) $v['company_id'], (bool) $v['block']);
+        return response()->json(['data' => $intros->inbox($p)]);
+    }
+
+    /** تسجيل جهة توظيف من البوابة (عام) */
+    public function employer(Request $request, \App\Services\Talent\Employers $employers): JsonResponse
+    {
+        $employers->register($request->except('doc'), $request->file('doc'));
+        return response()->json(['ok' => true], 201);
+    }
+
+    private function myIntro(TalentProfile $p, int $id): \App\Models\TalentIntro
+    {
+        return \App\Models\TalentIntro::allCompanies()->with('jobOpening')->where('talent_profile_id', $p->id)->findOrFail($id);
     }
 
     private function mine(Request $request): TalentProfile

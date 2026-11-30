@@ -34,7 +34,7 @@ export function PlatformApp({ user }: { user: SessionUser }) {
     { to: '/platform/backups', icon: <DatabaseBackup size={18} />, label: L('النسخ الاحتياطي', 'Backups'), group: L('المنصة', 'Platform') },
   ]
   const sub = route.parts[1]
-  return <Shell items={items} user={user} linkOf={l => l.startsWith('talent-premium:') ? `/platform/talent?status=all&id=${l.split(':')[1]}` : null} org="Atmata · UHR" sub={L('إدارة منصة UHR وبوابة فرص العمل', 'UHR platform & jobs portal administration')}>
+  return <Shell items={items} user={user} linkOf={l => l.startsWith('talent-premium:') ? `/platform/talent?status=all&id=${l.split(':')[1]}` : l.startsWith('talent-employer:') ? '/platform/talent?tab=employers' : null} org="Atmata · UHR" sub={L('إدارة منصة UHR وبوابة فرص العمل', 'UHR platform & jobs portal administration')}>
     {sub === 'companies' && route.parts[2] && /^\d+$/.test(route.parts[2]) ? <CompanyDetailPage id={Number(route.parts[2])} /> : sub === 'companies' ? <Companies /> : sub === 'reviews' ? <Reviews /> : sub === 'portal' ? <PortalTexts /> : sub === 'backups' ? <PlatformBackups /> : sub === 'cv-reading' ? <CvReading /> : sub === 'mail' ? <MailSettings /> : sub === 'push' ? <PushSettings /> : sub === 'talent' ? <TalentAdmin /> : <OverviewPage />}
   </Shell>
 }

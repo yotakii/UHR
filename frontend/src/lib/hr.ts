@@ -46,6 +46,7 @@ export function useJobStatus() {
 /** رابط إشعار/مهمة (cand:12، emp:7، leaves…) ← مسار داخل نظام الشركة */
 export function hrLink(link: string): string {
   const [k, id] = link.split(':')
+  if (k === 'talent') return '/hr/talent?tab=intros'
   if (k === 'cand') return `/hr/candidates/${id}`
   if (k === 'emp') return `/hr/employees/${id}`
   if (k === 'job') return '/hr/jobs'

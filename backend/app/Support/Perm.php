@@ -32,6 +32,7 @@ class Perm
         'salary_cert' => ['شهادة الراتب', 'Salary certificate'],
         'jobs' => ['الشواغر', 'Job openings'],
         'candidates' => ['المتقدمون وقاعدة السير', 'Applicants & CV database'],
+        'talent' => ['اكتشاف المواهب (UHR TALENT)', 'Talent discovery (UHR TALENT)'],
         'internal' => ['الترشيح الداخلي', 'Internal nominations'],
         'referrals' => ['الإحالة ونقاطها', 'Referrals & points'],
         'announcements' => ['لوحة الإعلانات', 'Announcements'],
@@ -69,17 +70,17 @@ class Perm
         'manager' => ['space' => 'vc', 'attendance' => 'vp:team', 'leaves' => 'vdp:team', 'excuses' => 'vd:team', 'jobs' => 'v:team', 'candidates' => 'v:team', 'internal' => 'vd:team',
             'referrals' => 'v', 'announcements' => 'v', 'employees' => 'vp:team', 'assets' => 'v:team', 'policies' => 'v', 'org' => 'v', 'discipline' => 'cv:team',
             'performance' => 'vc:team', 'succession' => 'vce:team', 'tasks' => 'vce:team', 'contracts' => 'v:team', 'missions' => 'vce:team', 'externals' => 'v:team', 'training' => 'vce:team'],
-        'hr_director' => ['space' => 'vcd', 'attendance' => 'vexp', 'leaves' => 'vdxp', 'excuses' => 'vd', 'payroll' => 'vedxp', 'salary_cert' => 'vdp', 'jobs' => 'vce', 'candidates' => 'vcedxp',
+        'hr_director' => ['talent' => 'vc', 'space' => 'vcd', 'attendance' => 'vexp', 'leaves' => 'vdxp', 'excuses' => 'vd', 'payroll' => 'vedxp', 'salary_cert' => 'vdp', 'jobs' => 'vce', 'candidates' => 'vcedxp',
             'internal' => 'v', 'referrals' => 've', 'announcements' => 'vcead', 'employees' => 'vcexp', 'assets' => 'vcex', 'policies' => 'vcea', 'org' => 'vexp',
             'discipline' => 'vcedxp', 'performance' => 'vcedx', 'succession' => 'vce', 'tasks' => 'vcedx', 'settings' => 've', 'audit' => 'v', 'codes' => 'vcedxp', 'contracts' => 'vcedxp', 'missions' => 'vcedxp', 'externals' => 'vcedxp', 'training' => 'vcedxp'],
-        'hr_officer' => ['space' => 'vcd', 'attendance' => 'vexp', 'leaves' => 'vdxp', 'excuses' => 'vd', 'payroll' => 'vedxp', 'salary_cert' => 'vdp', 'jobs' => 'vce', 'candidates' => 'vcedxp',
+        'hr_officer' => ['talent' => 'vc', 'space' => 'vcd', 'attendance' => 'vexp', 'leaves' => 'vdxp', 'excuses' => 'vd', 'payroll' => 'vedxp', 'salary_cert' => 'vdp', 'jobs' => 'vce', 'candidates' => 'vcedxp',
             'internal' => 'v', 'referrals' => 've', 'announcements' => 'vcea', 'employees' => 'vcexp', 'assets' => 'vcex', 'policies' => 'vcea', 'org' => 'vexp',
             'discipline' => 'vcedxp', 'performance' => 'vcedx', 'succession' => 'vce', 'tasks' => 'vcedx', 'codes' => 'vcx', 'contracts' => 'vcexp', 'missions' => 'vcexp', 'externals' => 'vcexp', 'training' => 'vcexp'],
-        'recruiter' => ['space' => 'vc', 'jobs' => 'vcea', 'candidates' => 'vcedxp', 'referrals' => 'v'],
+        'recruiter' => ['talent' => 'vc', 'space' => 'vc', 'jobs' => 'vcea', 'candidates' => 'vcedxp', 'referrals' => 'v'],
         'finance' => ['space' => 'vc', 'attendance' => 'vx', 'payroll' => 'vedxp', 'salary_cert' => 'vdp', 'employees' => 'v', 'assets' => 'v', 'codes' => 'vcedx', 'contracts' => 'v', 'missions' => 'vdxp', 'externals' => 'vdx', 'training' => 'vd'],
         'executive' => ['space' => 'vc', 'attendance' => 'v', 'leaves' => 'v', 'payroll' => 'v', 'jobs' => 'v', 'candidates' => 'v', 'employees' => 'v', 'org' => 'vp', 'performance' => 'v', 'discipline' => 'v', 'tasks' => 'v', 'codes' => 'v', 'contracts' => 'v', 'missions' => 'v', 'externals' => 'v', 'training' => 'v'],
         'ceo' => ['space' => 'vc', 'attendance' => 'v', 'leaves' => 'v', 'payroll' => 'v', 'jobs' => 'v', 'candidates' => 'v', 'employees' => 'v', 'org' => 'vp', 'performance' => 'v', 'discipline' => 'v', 'tasks' => 'v', 'codes' => 'vdp', 'contracts' => 'vp', 'missions' => 'vdx', 'externals' => 'vdx', 'training' => 'vdp'],
-        'admin' => ['space' => 'vcd', 'attendance' => 've', 'leaves' => 'v', 'excuses' => 'v', 'payroll' => 'v', 'salary_cert' => 'v', 'jobs' => 'v', 'candidates' => 'v', 'internal' => 'v',
+        'admin' => ['talent' => 'v', 'space' => 'vcd', 'attendance' => 've', 'leaves' => 'v', 'excuses' => 'v', 'payroll' => 'v', 'salary_cert' => 'v', 'jobs' => 'v', 'candidates' => 'v', 'internal' => 'v',
             'referrals' => 've', 'announcements' => 'vcea', 'employees' => 'v', 'assets' => 'v', 'policies' => 'vcea', 'org' => 'vexp', 'discipline' => 'v',
             'performance' => 'v', 'succession' => 'v', 'tasks' => 'v', 'settings' => 've', 'users' => 'vcea', 'audit' => 'vxa', 'codes' => 'vcedxp', 'contracts' => 'v', 'missions' => 'v', 'externals' => 'v', 'training' => 'v'],
     ];
@@ -129,8 +130,13 @@ class Perm
             $cur = $out[$module] ?? ['actions' => [], 'scope' => 'own'];
             $out[$module] = ['actions' => self::order([...$cur['actions'], ...$cell['actions']]), 'scope' => self::RANK[$cell['scope']] > self::RANK[$cur['scope']] ? $cell['scope'] : $cur['scope']];
         }
+        // جهة توظيف عبر UHR TALENT فقط (29b): وحدات التوظيف واكتشاف المواهب والإدارة الأساسية
+        $user->loadMissing('company');
+        if ($user->company?->plan === 'talent') $out = array_intersect_key($out, array_flip(self::TALENT_PLAN));
         return $out;
     }
+
+    public const TALENT_PLAN = ['talent', 'jobs', 'candidates', 'users', 'settings'];
 
     public static function can(?User $user, string $module, string $action = 'view'): bool
     {
