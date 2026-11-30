@@ -31,7 +31,8 @@ class Employers
     {
         if (! Passport::cfg()['intro']['open_registration']) throw new ApiException(L::t('تسجيل جهات التوظيف متوقف حالياً.', 'Employer sign-up is currently closed.'), 'closed', 409);
         $d = Validator::make($in, [
-            'name_ar' => ['required', 'string', 'min:3', 'max:160'], 'name_en' => ['nullable', 'string', 'max:160'], 'sector' => ['required', Rule::in(self::SECTORS)],
+            'type' => ['nullable', Rule::in(['employer', 'institution'])], 'inst_kind' => ['required_if:type,institution', 'nullable', Rule::in(Institutes::KINDS)],
+            'name_ar' => ['required', 'string', 'min:3', 'max:160'], 'name_en' => ['nullable', 'string', 'max:160'], 'sector' => ['required_unless:type,institution', 'nullable', Rule::in(self::SECTORS)],
             'governorate' => ['required', Rule::in(array_keys(CodeCatalog::GOVERNORATES))], 'cr_no' => ['required', 'string', 'max:60'], 'website' => ['nullable', 'url', 'max:200'],
             'contact_name' => ['required', 'string', 'min:3', 'max:120'], 'contact_title' => ['nullable', 'string', 'max:120'], 'email' => ['required', 'email:rfc', 'max:160'],
             'phone' => ['required', 'string', 'regex:/^[+0-9 ()-]{7,30}$/'], 'note' => ['nullable', 'string', 'max:1000'], 'agree' => ['accepted'],
@@ -40,10 +41,13 @@ class Employers
         $email = mb_strtolower(trim($d['email']));
         if (User::whereRaw('lower(email) = ?', [$email])->exists()) throw ApiException::field('email', L::t('هذا البريد مستخدم لحساب آخر — استخدم بريد العمل لمسؤول التوظيف.', 'This email already has an account — use the recruiter’s work email.'), 'email_taken');
         if (TalentEmployerRequest::whereRaw('lower(email) = ?', [$email])->where('status', 'pending')->exists()) throw new ApiException(L::t('لديكم طلب تسجيل قيد المراجعة بهذا البريد.', 'A sign-up request with this email is already under review.'), 'request_pending', 409);
+        $d['type'] = $d['type'] ?? 'employer';
+        if ($d['type'] === 'institution') $d['sector'] = 'education';
         $r = TalentEmployerRequest::create(collect($d)->except('agree')->map(fn ($v) => is_string($v) ? trim($v) : $v)->all() + ['email' => $email,
             'doc_file_id' => $doc ? Passport::store($doc, 'talent/employers', null) : null, 'status' => 'pending']);
         Audit::record('talent.employer_requested', $r, null, ['name' => $r->name_ar]);
-        foreach (self::admins() as $uid) Notify::user($uid, "طلب تسجيل جهة توظيف جديد: {$r->name_ar}", "New employer sign-up: ".($r->name_en ?: $r->name_ar), "talent-employer:{$r->id}");
+        $what = $r->type === 'institution' ? ['مؤسسة تعليمية', 'institution'] : ['جهة توظيف', 'employer'];
+        foreach (self::admins() as $uid) Notify::user($uid, "طلب تسجيل {$what[0]} جديد: {$r->name_ar}", "New {$what[1]} sign-up: ".($r->name_en ?: $r->name_ar), "talent-employer:{$r->id}");
         return $r;
     }
 
@@ -55,8 +59,9 @@ class Employers
             ['slug.unique' => L::t('هذا الاسم مستخدم — جرّب اسماً آخر', 'This name is taken — try another'), 'slug.regex' => L::t('أحرف إنكليزية صغيرة وأرقام وشرطة، ويبدأ بحرف', 'Lowercase letters, digits and dashes, starting with a letter')])->validate();
         if (User::whereRaw('lower(email) = ?', [$r->email])->exists()) throw new ApiException(L::t('بريد مسؤول الجهة صار مستخدماً لحساب آخر.', 'The contact email is now used by another account.'), 'email_taken', 409);
         [$company, $link] = $prov->create(['slug' => $d['slug'], 'name_ar' => $r->name_ar, 'name_en' => $d['name_en'], 'short_ar' => Str::limit($r->name_ar, 78, ''), 'short_en' => Str::limit($d['name_en'], 78, ''),
-            'website' => $r->website, 'status' => 'active', 'plan' => 'talent', 'portal_enabled' => true, 'portal_review' => true], $r->email);
-        Tenant::run($company->id, function () use ($company) {
+            'website' => $r->website, 'status' => 'active', 'plan' => $r->type === 'institution' ? 'institute' : 'talent', 'portal_enabled' => $r->type !== 'institution', 'portal_review' => true], $r->email);
+        if ($r->type === 'institution') \App\Models\TalentInstitution::create(['company_id' => $company->id, 'kind' => $r->inst_kind ?: 'institute_private', 'governorate' => $r->governorate, 'active' => true]);
+        else Tenant::run($company->id, function () use ($company) {
             Department::firstOrCreate(['code' => 'REC'], ['name_ar' => 'التوظيف', 'name_en' => 'Recruitment', 'active' => true, 'sort' => 1, 'color' => 'brand']);
             \App\Support\Settings::put('codes', [...\App\Support\Settings::get('codes'), 'gate' => false]);
         });
@@ -86,7 +91,7 @@ class Employers
     public static function row(TalentEmployerRequest $r): array
     {
         $g = CodeCatalog::GOVERNORATES[$r->governorate] ?? null;
-        return ['id' => $r->id, 'name_ar' => $r->name_ar, 'name_en' => $r->name_en, 'sector' => $r->sector, 'governorate' => $g ? ['ar' => $g[0], 'en' => $g[1]] : null,
+        return ['id' => $r->id, 'type' => $r->type, 'inst_kind' => $r->inst_kind, 'name_ar' => $r->name_ar, 'name_en' => $r->name_en, 'sector' => $r->sector, 'governorate' => $g ? ['ar' => $g[0], 'en' => $g[1]] : null,
             'cr_no' => $r->cr_no, 'website' => $r->website, 'contact_name' => $r->contact_name, 'contact_title' => $r->contact_title, 'email' => $r->email, 'phone' => $r->phone,
             'doc_file_id' => $r->doc_file_id, 'note' => $r->note, 'status' => $r->status, 'decision_note' => $r->decision_note, 'company' => $r->company ? ['slug' => $r->company->slug, 'id' => $r->company->id] : null,
             'created_at' => $r->created_at?->toIso8601String(), 'decided_at' => $r->decided_at?->toIso8601String(),

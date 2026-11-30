@@ -39,6 +39,7 @@ class Discovery
         if (! empty($f['governorate'])) $q->where(fn ($w) => $w->where('governorate', $f['governorate'])->orWhereRaw("preferences->'governorates' ? ?", [$f['governorate']])->orWhereRaw("(preferences->>'relocate')::boolean"));
         if (! empty($f['contract'])) $q->whereRaw("preferences->'contracts' ? ?", [$f['contract']]);
         $rows = $q->get();
+        Institutes::preload($rows->pluck('id')->all());
         $job = ! empty($f['job']) ? JobOpening::with('location')->find($f['job']) : null;
         $terms = ! empty($f['q']) ? Text::terms($f['q']) : [];
         $minDeg = isset($f['degree']) && $f['degree'] !== '' ? (int) $f['degree'] : null;
@@ -49,10 +50,12 @@ class Discovery
             if (! empty($f['language']) && ! collect($p->languages ?? [])->contains(fn ($l) => Text::norm($l['lang']) === Text::norm($f['language']))) continue;
             if ($terms) { $hay = self::haystack($p); if (count(array_filter($terms, fn ($t) => str_contains($hay, $t))) < count($terms)) continue; }
             if (! empty($f['shortlist']) && ! $short->has($p->id)) continue;
+            if (! empty($f['verified']) && ! Institutes::badges($p)) continue;
             $card = self::card($p) + ['shortlisted' => $short->has($p->id), 'note' => $short[$p->id] ?? null];
             if ($job) $card['match'] = self::match($p, $job);
             $out[] = $card;
         }
+        Institutes::preload(null);
         // المميّزون أولاً، ثم الملاءمة (إن اختيرت وظيفة) ثم الأحدث
         usort($out, fn ($a, $b) => [$b['premium'], $b['match']['score'] ?? 0, $b['updated_at']] <=> [$a['premium'], $a['match']['score'] ?? 0, $a['updated_at']]);
         return ['rows' => array_slice($out, 0, 200), 'total' => count($out)];
@@ -111,12 +114,14 @@ class Discovery
             + ($full ? ['description' => $e['description'] ?? null] : []), $p->experience ?? []);
         $pref = $p->preferences ?? [];
         $out = ['id' => $p->id, 'alias' => 'TAL-'.str_pad((string) $p->id, 5, '0', STR_PAD_LEFT), 'headline' => ['ar' => $p->headline ?: $p->headline_en, 'en' => $p->headline_en ?: $p->headline],
-            'governorate' => $gov($p->governorate), 'education' => $edu->map(fn ($e) => ['degree' => $e['degree'], 'major' => $e['major'], 'institution' => $e['institution'], 'year' => $e['year'] ?? null, 'ongoing' => (bool) ($e['ongoing'] ?? false)])->all(),
+            'governorate' => $gov($p->governorate), 'education' => $edu->map(fn ($e) => ['degree' => $e['degree'], 'major' => $e['major'], 'institution' => $e['institution'], 'year' => $e['year'] ?? null, 'ongoing' => (bool) ($e['ongoing'] ?? false),
+                'verified' => collect(Institutes::badges($p))->contains(fn ($b) => Institutes::same($b['entry'], $e))])->all(),
             'experience' => $exp, 'experience_months' => array_sum(array_column(array_filter($exp, fn ($e) => $e['type'] === 'work'), 'months')),
             'skills' => $p->skills ?? [], 'languages' => $p->languages ?? [],
             'preferences' => ['roles' => $pref['roles'] ?? [], 'contracts' => $pref['contracts'] ?? [], 'governorates' => array_values(array_filter(array_map($gov, $pref['governorates'] ?? []))),
                 'relocate' => (bool) ($pref['relocate'] ?? false), 'available_from' => $pref['available_from'] ?? null],
-            'completeness' => $p->completeness, 'premium' => $p->isPremium(), 'updated_at' => $p->updated_at?->toIso8601String()];
+            'completeness' => $p->completeness, 'premium' => $p->isPremium(), 'updated_at' => $p->updated_at?->toIso8601String(),
+            'verified' => array_map(fn ($b) => ['index' => $b['index'], 'level' => $b['level'], 'institution' => $b['institution'], 'honors' => $b['honors']], Institutes::badges($p))];
         if ($full) $out += ['courses' => $p->courses ?? [], 'projects' => array_map(fn ($x) => ['title' => $x['title'], 'description' => $x['description'] ?? null], $p->projects ?? [])];
         return $out;
     }

@@ -27,6 +27,7 @@ import { JobTest } from './recruitment/JobTest'
 import { CvDatabase } from './recruitment/CvDatabase'
 import { CvScreening } from './recruitment/CvScreening'
 import { TalentDiscover } from './talent/TalentDiscover'
+import { Institute } from './talent/Institute'
 import { SpaceApp } from '../space/Space'
 import { SpaceSettings } from './SpaceSettings'
 import { AssistantSettings } from './AssistantSettings'
@@ -113,11 +114,12 @@ export function HrApp({ user }: { user: SessionUser }) {
     { item: { to: '/hr/candidates', icon: <Kanban size={18} />, label: L('المتقدمون', 'Applicants'), count: dash?.funnel?.find(f => f.stage === 'new')?.count, group: g1 }, module: 'candidates',
       view: () => route.parts[2] && /^\d+$/.test(route.parts[2]) ? <CandidateFile id={Number(route.parts[2])} /> : <Board /> },
     { item: { to: '/hr/cv-screening', icon: <ScanText size={18} />, label: L('فرز السير', 'CV screening'), group: g1 }, module: 'candidates', view: () => <CvScreening /> },
+    { item: { to: '/hr/institute', icon: <GraduationCap size={18} />, label: L('الدفعات وتوثيق الخريجين', 'Cohorts & verification'), group: g1 }, module: 'institute', view: () => <Institute /> },
     { item: { to: '/hr/talent', icon: <Handshake size={18} />, label: L('اكتشاف المواهب', 'Talent discovery'), group: g1 }, module: 'talent', view: () => <TalentDiscover /> },
     { item: { to: '/hr/cv', icon: <FileSearch size={18} />, label: L('قاعدة السير الذاتية', 'CV database'), group: g1 }, module: 'candidates', view: () => <CvDatabase /> },
     // «اعتماداتي» لكل حساب في الشركة: طلبات المسار الموحد (إجازات، تبريرات، إضافي) وقرارات التعيين F-31 حين تصل لمستواه
     { item: { to: '/hr/approvals', icon: <Stamp size={18} />, label: L('اعتماداتي', 'My approvals'), count: (inbox?.data.length ?? 0) + (dash?.tasks.filter(t => t.link === 'approvals' && t.kind === 'appointment').length ?? 0) || undefined, group: g1 },
-      module: () => true, view: () => <div className="space-y-6"><TeamApprovals /><MyApprovals embedded /></div> },
+      module: () => user.company?.plan !== 'institute', view: () => <div className="space-y-6"><TeamApprovals /><MyApprovals embedded /></div> },
     { item: { to: '/hr/onboarding', icon: <UserPlus size={18} />, label: L('التعيين والمباشرة', 'Appointment & onboarding'), count: count('appointment', 'onboarding'), group: g1 }, module: 'employees',
       view: () => route.parts[2] && /^\d+$/.test(route.parts[2]) ? <OnboardPage id={Number(route.parts[2])} /> : <OnboardingList user={user} /> },
     { item: { to: '/hr/referrals', icon: <Trophy size={17} />, label: L('الإحالات والمكافآت', 'Referrals & rewards'), count: count('redemption'), group: g1 }, module: 'referrals', view: () => <ReferralsHR /> },
@@ -151,7 +153,7 @@ export function HrApp({ user }: { user: SessionUser }) {
     { item: { to: '/hr/my-discipline', icon: <ShieldAlert size={17} />, label: L('إنذاراتي وشكاواي', 'Warnings & complaints'), group: g2 }, module: u => !!u.employee, view: () => <MyDiscipline /> },
     { item: { to: '/hr/my-resignation', icon: <LogOut size={17} />, label: L('الاستقالة', 'Resignation'), group: g2 }, module: u => !!u.employee, view: () => <MyResignation base="/hr/my-resignation" /> },
     { item: { to: '/hr/my-reviews', icon: <ClipboardCheck size={17} />, label: L('تقييماتي', 'My reviews'), group: g2 }, module: u => !!u.employee, view: () => <MyReviews /> },
-    { item: { to: '/hr/my-holidays', icon: <CalendarDays size={17} />, label: L('العطل الرسمية', 'Public holidays'), group: g2 }, module: () => true, view: () => <MyHolidays /> },
+    { item: { to: '/hr/my-holidays', icon: <CalendarDays size={17} />, label: L('العطل الرسمية', 'Public holidays'), group: g2 }, module: () => !user.company?.plan || user.company.plan === 'full', view: () => <MyHolidays /> },
     { item: { to: '/hr/my-rewards', icon: <Gift size={17} />, label: L('مكافآتي', 'My rewards'), group: g2 }, module: u => !!u.employee, view: () => <MyRewards /> },
     { item: { to: '/hr/my-news', icon: <Megaphone size={17} />, label: L('إعلانات الشركة', 'Company news'), group: g2 }, module: u => !!u.employee && !can(u, 'announcements'), view: () => <MyAnnouncements /> },
     { item: { to: '/hr/my-documents', icon: <FileSignature size={17} />, label: L('وثائقي للتوقيع', 'My documents'), group: g2 }, module: u => !!u.employee, view: () => <MyDocuments /> },

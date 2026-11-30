@@ -279,6 +279,7 @@ class Passport
             'photo_file_id' => $p->photo_file_id, 'cv_file_id' => $p->cv_file_id,
             'published_at' => $p->published_at?->toIso8601String(),
             'premium' => ['active' => $p->isPremium(), 'until' => $p->premium_until?->toIso8601String()],
+            'verified' => Institutes::badges($p), 'verifications' => Institutes::mine($p),
             'updated_at' => $p->updated_at?->toIso8601String()];
     }
 }

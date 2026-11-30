@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { BadgeCheck, Building2, EyeOff, FileUser, GraduationCap, Handshake, Loader2, MapPin, ShieldCheck, Sparkles, UserPlus, Users } from 'lucide-react'
-import { useL } from '../../lib/store'
+import { useL, useLang, bi } from '../../lib/store'
 import { useMe } from '../../lib/session'
-import { navigate } from '../../lib/router'
+import { navigate, useRoute } from '../../lib/router'
 import { setMeta } from '../../lib/seo'
 import { ApiError } from '../../lib/api'
-import { useTalentLanding, useTalentRegister } from '../../lib/talent'
+import { useCohortInfo, useTalentLanding, useTalentRegister } from '../../lib/talent'
 import { Btn, Field, Panel } from '../../ui/kit'
 import { PasswordFields, passwordOk } from '../../ui/password'
 
@@ -30,7 +30,7 @@ export function TalentLanding() {
   const who: [ReactNode, string, string][] = [
     [<GraduationCap key="g" size={22} />, L('للخريجين والباحثين عن عمل', 'For graduates and job seekers'), L('ملف واحد منظّم يُرى دون واسطة، وفرص بنطاق راتب واضح.', 'One structured profile seen on merit, and offers with a clear salary range.')],
     [<Building2 key="e" size={22} />, L('لجهات التوظيف', 'For employers'), L('مرشحون منظّمون قابلون للمقارنة، وتعارف مباشر بدل فرز مئات السير الذاتية.', 'Structured, comparable candidates and direct introductions instead of sifting hundreds of CVs.')],
-    [<Users key="i" size={22} />, L('للمعاهد والجامعات', 'For institutes and universities'), L('توثيق بيانات الخريجين ومتابعة نتائج توظيف كل دفعة — قريباً.', 'Verify graduate data and follow each cohort’s hiring outcomes — coming soon.')],
+    [<Users key="i" size={22} />, L('للمعاهد والجامعات', 'For institutes and universities'), L('ارفع قوائم دفعاتك، ووثّق مؤهلات خريجيك، وتابع وصولهم لجهات التوظيف.', 'Upload cohort lists, verify your graduates’ qualifications and follow their reach to employers.')],
   ]
   return <div className="max-w-6xl mx-auto px-5 md:px-8 py-6 md:py-8 space-y-8">
     <section className="show-root relative overflow-hidden rounded-3xl px-7 py-9 md:px-12 md:py-12">
@@ -43,6 +43,7 @@ export function TalentLanding() {
             {cta ? <a href={cta} className="h-11 px-5 rounded-xl bg-brand text-on-brand font-bold hover:brightness-110 inline-flex items-center gap-2"><FileUser size={18} />{me ? L('افتح ملفي المهني', 'Open my profile') : L('أنشئ ملفك مجاناً', 'Create your free profile')}</a>
               : <span className="text-[13px] text-show-fg/70">{L('الملف المهني متاح لحسابات الباحثين عن عمل.', 'The profile is for job-seeker accounts.')}</span>}
             <a href="/talent/employers" className="h-11 px-5 rounded-xl border border-show-fg/20 font-bold hover:bg-show-fg/[.06] inline-flex items-center">{L('سجّل جهتك للتوظيف', 'Register as an employer')}</a>
+            <a href="/talent/institutes" className="h-11 px-5 rounded-xl border border-show-fg/20 font-bold hover:bg-show-fg/[.06] inline-flex items-center">{L('سجّل معهدك أو جامعتك', 'Register your institute')}</a>
           </div></div>
         <div className="grid grid-cols-2 gap-3">{stats.map(([ic, n, t], k) =>
           <div key={k} className="rounded-2xl border border-show-fg/10 bg-show-fg/[.05] p-4 text-center"><div className="icon-orb mx-auto size-12 rounded-full border border-brand/40 grid place-items-center text-brand">{ic}</div>
@@ -81,15 +82,20 @@ export function TalentJoin() {
   const me = useMe().data
   const land = useTalentLanding().data
   const reg = useTalentRegister()
+  const cohort = useRoute().query.cohort
+  const lang = useLang()
+  const inv = useCohortInfo(cohort).data
+  const next = cohort ? `/my/passport?cohort=${cohort}` : '/my/passport'
   const [v, setV] = useState({ name: '', name_en: '', email: '', password: '', password_confirmation: '', agree: false, adult: false })
-  useEffect(() => { if (me?.portal === 'candidate') navigate('/my/passport') }, [me])
+  useEffect(() => { if (me?.portal === 'candidate') navigate(next) }, [me, next])
   const err = reg.error instanceof ApiError ? reg.error : null
   const ok = v.name.trim().length >= 3 && /.+@.+\..+/.test(v.email) && passwordOk(v) && v.agree && v.adult
   if (me && me.portal !== 'candidate') return <div className="max-w-lg mx-auto px-5 py-10"><Panel><p className="text-ink-2">{L('أنت مسجّل بحساب شركة. الملف المهني متاح لحسابات الباحثين عن عمل؛ سجّل الخروج أولاً لإنشاء حساب جديد.', 'You are signed in with a company account. Profiles are for job-seeker accounts — sign out first to create one.')}</p></Panel></div>
   return <div className="max-w-lg mx-auto px-5 py-8">
     <Panel title={L('أنشئ ملفك المهني', 'Create your profile')} sub={L('حساب واحد لملفك المهني ولطلبات التوظيف لدى كل الشركات.', 'One account for your profile and your job applications at every company.')}>
+      {inv && <div className="mb-3 rounded-xl border border-brand/40 bg-brand-soft/40 px-3 py-2 text-[13px]">{L('دعوة من', 'Invitation from')} <b>{bi(inv.institution, lang)}</b> — {inv.cohort}. {L('بعد إنشاء ملفك اطلب توثيق مؤهلك برقمك الجامعي.', 'After creating your profile, request verification with your student number.')}</div>}
       {land && !land.enabled ? <p className="text-ink-2">{L('التسجيل متوقف حالياً.', 'Sign-up is currently closed.')}</p> :
-      <form className="space-y-3" onSubmit={e => { e.preventDefault(); if (ok) reg.mutate({ ...v, name: v.name.trim(), name_en: v.name_en.trim() || undefined }, { onSuccess: () => navigate('/my/passport') }) }}>
+      <form className="space-y-3" onSubmit={e => { e.preventDefault(); if (ok) reg.mutate({ ...v, name: v.name.trim(), name_en: v.name_en.trim() || undefined }, { onSuccess: () => navigate(next) }) }}>
         <Field req label={L('الاسم الكامل', 'Full name')} error={err?.field('name')}><input className="field" value={v.name} maxLength={120} onChange={e => setV({ ...v, name: e.target.value })} autoFocus /></Field>
         <Field label={L('الاسم بالإنكليزية (اختياري)', 'Name in English (optional)')}><input className="field ltr text-start" value={v.name_en} maxLength={120} onChange={e => setV({ ...v, name_en: e.target.value })} /></Field>
         <Field req label={L('البريد الإلكتروني', 'Email')} error={err?.field('email')}><input type="email" className="field ltr text-start" value={v.email} onChange={e => setV({ ...v, email: e.target.value })} autoComplete="email" /></Field>

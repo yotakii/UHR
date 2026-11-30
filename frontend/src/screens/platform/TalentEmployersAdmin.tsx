@@ -3,7 +3,7 @@ import { Check, Copy, ShieldAlert, ShieldCheck, XCircle } from 'lucide-react'
 import { useL, useLang, bi, fmtDate, fmtDateTime } from '../../lib/store'
 import { fileUrl } from '../../lib/console'
 import { ApiError } from '../../lib/api'
-import { SECTORS, useApproveEmployer, useEmployerRequests, useRejectEmployer, useTalentLedger, type EmployerReq } from '../../lib/talent'
+import { INST_KINDS, SECTORS, useApproveEmployer, useEmployerRequests, useRejectEmployer, useTalentLedger, type EmployerReq } from '../../lib/talent'
 import { Badge, Btn, Empty, Field, Modal, Panel, toast } from '../../ui/kit'
 import { DecisionDialog } from '../../ui/decision'
 
@@ -27,9 +27,9 @@ function EmployerCard({ r }: { r: EmployerReq }) {
   return <article className="rounded-2xl border border-line bg-surface p-4">
     <div className="flex flex-wrap items-start gap-3">
       <div className="flex-1 min-w-[240px] space-y-0.5 text-[13px]">
-        <div className="flex flex-wrap items-center gap-2"><b className="text-[15px]">{r.name_ar}</b>{r.name_en && <span className="ltr text-ink-3">{r.name_en}</span>}
+        <div className="flex flex-wrap items-center gap-2"><Badge tone={r.type === 'institution' ? 'info' : 'neutral'}>{r.type === 'institution' ? L('مؤسسة تعليمية', 'Institution') : L('جهة توظيف', 'Employer')}</Badge><b className="text-[15px]">{r.name_ar}</b>{r.name_en && <span className="ltr text-ink-3">{r.name_en}</span>}
           <Badge tone={r.status === 'pending' ? 'brass' : r.status === 'approved' ? 'brand' : 'danger'} dot>{r.status === 'pending' ? L('بانتظار المراجعة', 'Pending') : r.status === 'approved' ? L('معتمدة', 'Approved') : L('مرفوضة', 'Rejected')}</Badge></div>
-        <div className="text-ink-2">{bi(SECTORS[r.sector], lang)} · {r.governorate ? bi(r.governorate, lang) : ''} · {L('السجل', 'Register')} <span className="ltr">{r.cr_no}</span>{r.website && <> · <a className="text-brand underline ltr" href={r.website} target="_blank" rel="noreferrer">{r.website}</a></>}</div>
+        <div className="text-ink-2">{r.type === 'institution' ? bi(INST_KINDS[r.inst_kind ?? ''], lang) : bi(SECTORS[r.sector], lang)} · {r.governorate ? bi(r.governorate, lang) : ''} · {L('السجل', 'Register')} <span className="ltr">{r.cr_no}</span>{r.website && <> · <a className="text-brand underline ltr" href={r.website} target="_blank" rel="noreferrer">{r.website}</a></>}</div>
         <div>{r.contact_name}{r.contact_title ? ` — ${r.contact_title}` : ''} · <span className="ltr">{r.email}</span> · <span className="ltr">{r.phone}</span></div>
         {r.note && <div className="text-ink-2">«{r.note}»</div>}
         <div className="text-ink-3">{fmtDate(r.created_at, lang)}{r.company && <> · <a className="text-brand underline" href={`/platform/companies/${r.company.id}`}>/{r.company.slug}</a></>}</div>

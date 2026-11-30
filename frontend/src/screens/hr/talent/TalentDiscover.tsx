@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BadgeCheck, Briefcase, Check, GraduationCap, Handshake, Languages, Loader2, MapPin, Search, Sparkles, Star, X } from 'lucide-react'
+import { Award, BadgeCheck, Briefcase, Check, GraduationCap, Handshake, Languages, Loader2, MapPin, Search, Sparkles, Star, X } from 'lucide-react'
 import { useL, useLang, bi, fmtDate } from '../../../lib/store'
 import { setQuery, useRoute } from '../../../lib/router'
 import { ApiError } from '../../../lib/api'
@@ -21,7 +21,7 @@ export function TalentDiscover() {
   const tab = qy.tab === 'intros' ? 'intros' : 'discover'
   const [q, setQ] = useState(qy.q ?? '')
   useEffect(() => { const t = window.setTimeout(() => { if ((qy.q ?? '') !== q) setQuery({ q: q || undefined }) }, 350); return () => window.clearTimeout(t) }, [q])   // eslint-disable-line react-hooks/exhaustive-deps
-  const f = { q: qy.q, job: qy.job, governorate: qy.gov, degree: qy.degree, contract: qy.contract, shortlist: qy.shortlist }
+  const f = { q: qy.q, job: qy.job, governorate: qy.gov, degree: qy.degree, contract: qy.contract, shortlist: qy.shortlist, verified: qy.verified }
   const { data, isLoading, error, refetch } = useDiscover(f)
   const [open, setOpen] = useState<number | null>(null)
   const [intro, setIntro] = useState<TalentCard | null>(null)
@@ -40,6 +40,8 @@ export function TalentDiscover() {
         <select className="field !w-auto" value={qy.gov ?? ''} onChange={e => setQuery({ gov: e.target.value || undefined })}><option value="">{L('كل المحافظات', 'All governorates')}</option>{data?.governorates.map(g => <option key={g.code} value={g.code}>{bi(g, lang)}</option>)}</select>
         <select className="field !w-auto" value={qy.degree ?? ''} onChange={e => setQuery({ degree: e.target.value || undefined })}><option value="">{L('أي مؤهل', 'Any degree')}</option>{DEG_MIN.map(d => <option key={d.v} value={d.v}>{bi(d, lang)}</option>)}</select>
         <select className="field !w-auto" value={qy.contract ?? ''} onChange={e => setQuery({ contract: e.target.value || undefined })}><option value="">{L('أي نوع عمل', 'Any work type')}</option>{(Object.keys(CONTRACTS) as Contract[]).map(c => <option key={c} value={c}>{bi(CONTRACTS[c], lang)}</option>)}</select>
+        <button onClick={() => setQuery({ verified: qy.verified ? undefined : '1' })} aria-pressed={!!qy.verified} className={`h-9 px-3 rounded-lg border text-[13px] font-semibold inline-flex items-center gap-1.5 ${qy.verified ? 'bg-brand-soft border-brand/40 text-brand-2' : 'border-line bg-surface hover:bg-sub'}`}>
+          <BadgeCheck size={14} />{L('موثّق فقط', 'Verified only')}</button>
         <button onClick={() => setQuery({ shortlist: qy.shortlist ? undefined : '1' })} aria-pressed={!!qy.shortlist} className={`h-9 px-3 rounded-lg border text-[13px] font-semibold inline-flex items-center gap-1.5 ${qy.shortlist ? 'bg-brass-soft border-brass/40 text-brass' : 'border-line bg-surface hover:bg-sub'}`}>
           <Star size={14} />{L('القائمة المختصرة', 'Shortlist')} <span className="num">{data?.counts.shortlist ?? 0}</span></button>
       </div>
@@ -68,7 +70,9 @@ function Card({ c, onOpen, onIntro }: { c: TalentCard; onOpen: () => void; onInt
   return <article className={`rounded-2xl border bg-surface p-4 flex flex-col gap-2 ${c.premium ? 'border-brass/50' : 'border-line'}`}>
     <div className="flex items-start gap-2">
       <div className="flex-1 min-w-0"><div className="flex flex-wrap items-center gap-1.5"><span className="font-bold ltr num text-[13px]">{c.alias}</span>
-        {c.premium && <Badge tone="brass"><Sparkles size={11} className="inline -mt-0.5" /> {L('مميّز', 'Featured')}</Badge>}</div>
+        {c.premium && <Badge tone="brass"><Sparkles size={11} className="inline -mt-0.5" /> {L('مميّز', 'Featured')}</Badge>}
+        {c.verified.length > 0 && <Badge tone="brand"><BadgeCheck size={11} className="inline -mt-0.5" /> {L('موثّق من المعهد', 'Institute-verified')}</Badge>}
+        {c.verified.some(v => v.honors) && <Badge tone="brass"><Award size={11} className="inline -mt-0.5" /> {L('من الأوائل', 'Honors')}</Badge>}</div>
         <div className="font-semibold text-[15px] truncate">{bi(c.headline, lang) || '—'}</div></div>
       {c.match && <span className={`shrink-0 rounded-lg px-2 py-1 text-[13px] font-black num ${c.match.score >= 70 ? 'bg-brand-soft text-brand' : c.match.score >= 45 ? 'bg-brass-soft text-brass' : 'bg-sub text-ink-3'}`} title={L('الملاءمة للوظيفة', 'Fit for the job')}>{c.match.score}%</span>}
       <button onClick={() => sl.mutate({ id: c.id, on: !c.shortlisted })} aria-pressed={c.shortlisted} aria-label={L('القائمة المختصرة', 'Shortlist')} className={`p-1.5 rounded-lg hover:bg-sub ${c.shortlisted ? 'text-brass' : 'text-ink-3'}`}><Star size={17} fill={c.shortlisted ? 'currentColor' : 'none'} /></button>
@@ -102,7 +106,7 @@ function CardDrawer({ id, job, canSend, onClose, onIntro }: { id: number; job?: 
       {c.match && <Panel title={<span>{L('الملاءمة للوظيفة', 'Fit for the job')} <b className="num">{c.match.score}%</b></span>}><ul className="space-y-1 text-[13px]">{c.match.reasons.map((r, i) => <li key={i} className="flex gap-1.5">
         {r.ok ? <Check size={14} className="text-brand mt-0.5 shrink-0" /> : <X size={14} className="text-ink-3 mt-0.5 shrink-0" />}<span>{lang === 'en' ? r.en : r.ar}</span></li>)}</ul>
         <p className="text-[11.5px] text-ink-3 mt-2">{L('استرشادية فقط — لا تدخل فيها الجنس أو العمر أو الجنسية أو الصورة، ولا تتأثر بالاشتراك المميّز.', 'Guidance only — gender, age, nationality and photo are not used, and featured status does not change it.')}</p></Panel>}
-      <Sec t={L('التعليم', 'Education')}>{c.education.map((e, i) => <li key={i}>{bi(DEGREES[e.degree], lang)} — <b>{e.major}</b>، {e.institution}{e.year ? ` · ${e.year}` : ''}</li>)}</Sec>
+      <Sec t={L('التعليم', 'Education')}>{c.education.map((e, i) => <li key={i}>{bi(DEGREES[e.degree], lang)} — <b>{e.major}</b>، {e.institution}{e.year ? ` · ${e.year}` : ''}{e.verified && <span className="text-brand text-[12px] font-semibold"> <BadgeCheck size={12} className="inline" /> {L('موثّق من المعهد', 'Institute-verified')}</span>}</li>)}</Sec>
       <Sec t={L('الخبرة والتدريب والتطوع', 'Experience')}>{c.experience.map((e, i) => <li key={i}><b>{e.role}</b> <span className="text-ink-3">({bi(EXP_TYPES[e.type], lang)} · {yrs(e.months, L)}{e.current ? L(' · حالياً', ' · current') : ''})</span>{e.description && <div className="text-ink-2">{e.description}</div>}</li>)}</Sec>
       <Sec t={L('المهارات', 'Skills')}><li className="flex flex-wrap gap-1.5 list-none">{c.skills.map(s => <span key={s.name} className="px-2 py-0.5 rounded-full bg-sub text-[12px]">{s.name} · {bi(SKILL_LEVELS[s.level - 1], lang)}</span>)}</li></Sec>
       <Sec t={L('اللغات', 'Languages')}><li>{c.languages.map(l => `${l.lang} (${bi(LANG_LEVELS[l.level], lang)})`).join(' · ') || '—'}</li></Sec>

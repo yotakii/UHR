@@ -12,6 +12,7 @@ import {
 import { Avatar, Badge, Btn, Empty, Field, Modal, Panel, Progress, toast } from '../../ui/kit'
 import { ConfirmSend } from '../../ui/decision'
 import { TalentIntros } from './TalentIntros'
+import { TalentVerify } from './TalentVerify'
 
 /** UHR TALENT (29a) — «ملفي المهني»: معالج تسع خطوات، الموافقات والنشر، السيرة الذاتية، والظهور المميّز */
 export function PassportApp() {
@@ -58,6 +59,7 @@ function Header({ p }: { p: TalentProfile }) {
     <div className="flex-1 min-w-0">
       <div className="flex flex-wrap items-center gap-2"><h1 className="text-[20px] font-bold">{lang === 'en' && p.name_en ? p.name_en : p.name}</h1>
         <Badge tone={STATUS[p.status][1]} dot>{bi(STATUS[p.status][0], lang)}</Badge>
+        {p.verified.length > 0 && <Badge tone="brand"><BadgeCheck size={12} className="inline -mt-0.5" /> {L('مؤهل موثّق', 'Verified qualification')}</Badge>}
         {p.premium.active && <Badge tone="brass"><Sparkles size={12} className="inline -mt-0.5" /> {L('مميّز حتى', 'Featured until')} {fmtDate(p.premium.until ?? undefined, lang)}</Badge>}</div>
       <div className="text-[14px] text-ink-2 truncate">{(lang === 'en' ? p.headline_en || p.headline : p.headline) || L('أضف عنواناً مهنياً قصيراً', 'Add a short professional headline')}</div>
       <div className="mt-2 flex items-center gap-2 max-w-md"><div className="flex-1"><Progress value={p.completeness} tone={p.completeness >= p.publish_min ? 'brand' : 'brass'} /></div>
@@ -86,6 +88,7 @@ function Overview({ page, p }: { page: TalentPage; p: TalentProfile }) {
     </div>
     {page.premium && page.premium.requests.some(r => r.status === 'pending') && <div className="rounded-xl border border-brass/40 bg-brass-soft/40 px-4 py-3 text-[13px]">{L('طلب الاشتراك المميّز قيد المراجعة — سيصلك إشعار عند تثبيت الدفع.', 'Your featured-listing request is under review — you will be notified when the payment is confirmed.')} <button className="underline text-brand" onClick={() => setPremium(true)}>{L('التفاصيل', 'Details')}</button></div>}
     <TalentIntros phone={p.phone} />
+    <TalentVerify p={p} />
     <Panel title={L('أقسام الملف', 'Profile sections')} pad={false}>
       <ul className="divide-y divide-line">{STEPS.slice(0, 8).map((s, i) => <li key={s.key}>
         <a href={`/my/passport?step=${i + 1}`} className="flex items-center gap-3 px-5 py-3 hover:bg-sub">
@@ -399,7 +402,7 @@ function CvPrint({ p }: { p: TalentProfile }) {
         <span className="text-[10px] font-bold tracking-[.25em] text-[#0f766e] ltr">UHR TALENT</span>
       </header>
       {sec(t('نبذة', 'Profile'), <p>{p.about}</p>, !!p.about)}
-      {sec(t('التعليم', 'Education'), <ul className="space-y-1">{p.education.map((e, i) => <li key={i}><b>{bi(DEGREES[e.degree], lang)} — {e.major}</b>{t('، ', ', ')}{e.institution}{e.year ? ` · ${e.year}` : ''}{e.ongoing ? ` (${t('قيد الدراسة', 'in progress')})` : ''}{e.grade ? ` · ${e.grade}` : ''}</li>)}</ul>, p.education.length > 0)}
+      {sec(t('التعليم', 'Education'), <ul className="space-y-1">{p.education.map((e, i) => <li key={i}><b>{bi(DEGREES[e.degree], lang)} — {e.major}</b>{t('، ', ', ')}{e.institution}{e.year ? ` · ${e.year}` : ''}{e.ongoing ? ` (${t('قيد الدراسة', 'in progress')})` : ''}{e.grade ? ` · ${e.grade}` : ''}{p.verified.some(b => b.index === i) && <span className="text-[#0f766e] font-semibold"> ✓ {t('موثّق من', 'verified by')} {bi(p.verified.find(b => b.index === i)!.institution, lang)}</span>}</li>)}</ul>, p.education.length > 0)}
       {sec(t('الخبرة والتدريب والتطوع', 'Experience, internships & volunteering'), <ul className="space-y-2">{p.experience.map((e, i) => <li key={i}><div><b>{e.role}</b> — {e.org} <span className="text-[#666]">({bi(EXP_TYPES[e.type], lang)}{period(e.from, e.to, e.current) ? ` · ${period(e.from, e.to, e.current)}` : ''})</span></div>{e.description && <div className="text-[#333]">{e.description}</div>}</li>)}</ul>, p.experience.length > 0)}
       {sec(t('المشاريع', 'Projects'), <ul className="space-y-1">{p.projects.map((x, i) => <li key={i}><b>{x.title}</b>{x.description ? ` — ${x.description}` : ''}{x.link && <span className="ltr text-[#0f766e]"> {x.link}</span>}</li>)}</ul>, p.projects.length > 0)}
       {sec(t('المهارات', 'Skills'), <div className="flex flex-wrap gap-1.5">{p.skills.map(s => <span key={s.name} className="px-2 py-0.5 rounded border border-[#ccc]">{s.name} · {bi(SKILL_LEVELS[s.level - 1], lang)}</span>)}</div>, p.skills.length > 0)}

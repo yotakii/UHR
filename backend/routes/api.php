@@ -92,6 +92,7 @@ Route::prefix('public')->group(function () {
 // UHR TALENT (29a): الصفحة العامة والتسجيل، و«جواز الموهبة» لصاحب الحساب العام مع «الظهور المميّز»
 Route::get('/public/talent', [\App\Http\Controllers\Api\TalentController::class, 'landing']);
 Route::post('/public/talent/register', [\App\Http\Controllers\Api\TalentController::class, 'register'])->middleware('throttle:6,10,talent-register');
+Route::get('/public/talent/cohort/{token}', [\App\Http\Controllers\Api\TalentController::class, 'cohortInfo'])->where('token', '[A-Za-z0-9]{10,40}')->middleware('throttle:30,1');
 Route::post('/public/talent/employers', [\App\Http\Controllers\Api\TalentController::class, 'employer'])->middleware('throttle:5,10,talent-employer');
 Route::middleware(['auth', 'fresh', 'portal:candidate'])->prefix('me/talent')->controller(\App\Http\Controllers\Api\TalentController::class)->group(function () {
     Route::get('/', 'show');
@@ -112,6 +113,24 @@ Route::middleware(['auth', 'fresh', 'portal:candidate'])->prefix('me/talent')->c
     Route::post('/intros/{id}/accept', 'accept')->whereNumber('id')->middleware('throttle:20,1');
     Route::post('/intros/{id}/decline', 'decline')->whereNumber('id')->middleware('throttle:20,1');
     Route::post('/blocks', 'block')->middleware('throttle:20,1');
+    // 29c — توثيق المؤهل من المؤسسة التعليمية
+    Route::get('/institutions', 'institutions');
+    Route::post('/verifications', 'verify')->middleware('throttle:10,1');
+    Route::post('/verifications/{id}/cancel', 'cancelVerification')->whereNumber('id');
+});
+// 29c — المؤسسة التعليمية: الدفعات والقوائم والتوثيق
+Route::middleware(['auth', 'fresh', 'portal:hr', 'perm:institute,view'])->prefix('hr/institute')->controller(\App\Http\Controllers\Api\Hr\InstituteController::class)->group(function () {
+    Route::get('/', 'index');
+    Route::get('/cohorts/template', 'template');
+    Route::get('/cohorts/{id}', 'cohort')->whereNumber('id');
+    Route::post('/cohorts', 'store')->middleware('perm:institute,create');
+    Route::put('/cohorts/{id}', 'update')->whereNumber('id')->middleware('perm:institute,edit');
+    Route::post('/cohorts/{id}/invite', 'invite')->whereNumber('id')->middleware('perm:institute,edit');
+    Route::post('/cohorts/{id}/import', 'import')->whereNumber('id')->middleware(['perm:institute,edit', 'throttle:20,1']);
+    Route::post('/cohorts/{id}/honors', 'honors')->whereNumber('id')->middleware('perm:institute,decide');
+    Route::get('/verifications', 'verifications');
+    Route::post('/verifications/matched', 'matched')->middleware('perm:institute,decide');
+    Route::post('/verifications/{id}', 'decide')->whereNumber('id')->middleware('perm:institute,decide');
 });
 // 29b — «اكتشاف المواهب» لجهة التوظيف
 Route::middleware(['auth', 'fresh', 'portal:hr', 'perm:talent,view'])->prefix('hr/talent')->controller(\App\Http\Controllers\Api\Hr\TalentDiscoveryController::class)->group(function () {

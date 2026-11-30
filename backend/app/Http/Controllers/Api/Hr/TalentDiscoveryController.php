@@ -22,7 +22,7 @@ class TalentDiscoveryController extends Controller
     public function index(Request $request): JsonResponse
     {
         $f = $request->validate(['q' => ['nullable', 'string', 'max:120'], 'job' => ['nullable', 'integer'], 'governorate' => ['nullable', 'string', 'max:20'],
-            'degree' => ['nullable', 'integer', 'between:0,4'], 'contract' => ['nullable', 'string', 'max:20'], 'language' => ['nullable', 'string', 'max:40'], 'shortlist' => ['nullable', 'boolean']]);
+            'degree' => ['nullable', 'integer', 'between:0,4'], 'contract' => ['nullable', 'string', 'max:20'], 'language' => ['nullable', 'string', 'max:40'], 'shortlist' => ['nullable', 'boolean'], 'verified' => ['nullable', 'boolean']]);
         $res = $this->discovery->search($request->user(), $f);
         $cfg = Passport::cfg()['intro'];
         return response()->json(['data' => $res['rows'], 'total' => $res['total'],

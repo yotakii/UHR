@@ -166,6 +166,33 @@ class TalentController extends Controller
         return response()->json(['ok' => true], 201);
     }
 
+    // 29c — توثيق المؤهل
+    public function institutions(): JsonResponse
+    {
+        return response()->json(['data' => \App\Services\Talent\Institutes::directory()]);
+    }
+
+    public function verify(Request $request, \App\Services\Talent\Institutes $inst): JsonResponse
+    {
+        $inst->request($this->mine($request), $request->all());
+        return $this->show($request);
+    }
+
+    public function cancelVerification(Request $request, \App\Services\Talent\Institutes $inst, int $id): JsonResponse
+    {
+        $inst->cancel($this->mine($request), $id);
+        return $this->show($request);
+    }
+
+    /** رابط دعوة الدفعة: اسم المؤسسة والدفعة فقط */
+    public function cohortInfo(string $token): JsonResponse
+    {
+        $c = \App\Services\Talent\Institutes::cohortByToken($token);
+        if (! $c) return response()->json(['message' => \App\Support\L::t('رابط الدعوة غير صالح أو انتهى.', 'This invitation link is invalid or closed.'), 'code' => 'invalid'], 404);
+        $co = \App\Models\Company::find($c->company_id);
+        return response()->json(['data' => ['institution_id' => $c->company_id, 'institution' => ['ar' => $co->name_ar, 'en' => $co->name_en], 'cohort' => $c->name, 'program' => $c->program, 'year' => $c->year]]);
+    }
+
     private function myIntro(TalentProfile $p, int $id): \App\Models\TalentIntro
     {
         return \App\Models\TalentIntro::allCompanies()->with('jobOpening')->where('talent_profile_id', $p->id)->findOrFail($id);

@@ -49,6 +49,7 @@ export function Public() {
         : page === 'track' ? <Track />
         : page === 'talent' && parts[1] === 'join' ? <TalentJoin />
         : page === 'talent' && parts[1] === 'employers' ? <TalentEmployers />
+        : page === 'talent' && parts[1] === 'institutes' ? <TalentEmployers institution />
         : page === 'talent' ? <TalentLanding />
         : page === 'volunteer' && parts[1] ? <VolunteerSignup token={parts[1]} />
         : page === 'experts' && parts[1] === 'join' && parts[2] ? <ExpertSignup slug={parts[2]} />

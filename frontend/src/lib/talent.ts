@@ -24,6 +24,7 @@ export interface TalentProfile {
   education: Education[]; experience: Experience[]; skills: Skill[]; languages: Language[]; courses: Course[]; projects: Project[]; preferences: Preferences
   consents: { profile: Consent | null; showcase: Consent | null; marketing: Consent | null }
   photo_file_id: number | null; cv_file_id: number | null; published_at: string | null; premium: { active: boolean; until: string | null }; updated_at: string
+  verified: VBadge[]; verifications: MyVerification[]
 }
 export interface Package { key: string; ar: string; en: string; days: number; amount: number; currency: string }
 export interface Bank { name: string; holder: string; account: string; iban: string; note_ar: string; note_en: string }
@@ -109,10 +110,10 @@ export const useTalentQr = () => useMutation({ mutationFn: (f: File | null) => {
 export interface MatchInfo { score: number; reasons: { ok: boolean; ar: string; en: string }[] }
 export interface TalentCard {
   id: number; alias: string; headline: Bi; governorate: Gov | null
-  education: { degree: Degree; major: string; institution: string; year: number | null; ongoing: boolean }[]
+  education: { degree: Degree; major: string; institution: string; year: number | null; ongoing: boolean; verified: boolean }[]
   experience: { type: ExpType; role: string; months: number; current: boolean; description?: string | null }[]; experience_months: number
   skills: Skill[]; languages: Language[]; preferences: { roles: string[]; contracts: Contract[]; governorates: Gov[]; relocate: boolean; available_from: string | null }
-  completeness: number; premium: boolean; updated_at: string; shortlisted: boolean; note: string | null; match?: MatchInfo | null
+  completeness: number; premium: boolean; updated_at: string; verified: { index: number; level: string; institution: Bi; honors: boolean }[]; shortlisted: boolean; note: string | null; match?: MatchInfo | null
   courses?: Course[]; projects?: { title: string; description: string | null }[]; intros?: IntroRow[]
 }
 export type IntroStatus = 'sent' | 'viewed' | 'accepted' | 'declined' | 'expired' | 'withdrawn'
@@ -134,7 +135,7 @@ export const INTRO_STATUS: Record<IntroStatus, [Bi, 'brass' | 'brand' | 'danger'
   sent: [{ ar: 'أُرسل', en: 'Sent' }, 'info'], viewed: [{ ar: 'شوهد — بانتظار الرد', en: 'Seen — awaiting reply' }, 'brass'], accepted: [{ ar: 'مقبول', en: 'Accepted' }, 'brand'],
   declined: [{ ar: 'اعتذر', en: 'Declined' }, 'danger'], expired: [{ ar: 'انتهت المهلة', en: 'Expired' }, 'neutral'], withdrawn: [{ ar: 'مسحوب', en: 'Withdrawn' }, 'neutral'] }
 
-export type DiscoverFilters = { q?: string; job?: string; governorate?: string; degree?: string; contract?: string; language?: string; shortlist?: string }
+export type DiscoverFilters = { q?: string; job?: string; governorate?: string; degree?: string; contract?: string; language?: string; shortlist?: string; verified?: string }
 const qs = (f: Record<string, string | undefined>) => new URLSearchParams(Object.entries(f).filter(([, v]) => v !== undefined && v !== '') as [string, string][]).toString()
 export const useDiscover = (f: DiscoverFilters) => useQuery({ queryKey: ['talent', 'discover', f], placeholderData: p => p, queryFn: () => api<DiscoverPage>(`/hr/talent?${qs(f)}`) })
 export const useTalentCard = (id: number | null, job?: string) => useQuery({ queryKey: ['talent', 'card', id, job], enabled: !!id, retry: false,
@@ -159,10 +160,41 @@ export const SECTORS: Record<string, Bi> = { hospitality: { ar: 'الفنادق 
   retail: { ar: 'التجزئة', en: 'Retail' }, industry: { ar: 'الصناعة', en: 'Industry' }, technology: { ar: 'التقنية', en: 'Technology' }, health: { ar: 'الصحة', en: 'Health' }, education: { ar: 'التعليم', en: 'Education' },
   finance: { ar: 'المال والمصارف', en: 'Finance & banking' }, construction: { ar: 'البناء والهندسة', en: 'Construction' }, ngo: { ar: 'منظمات غير ربحية', en: 'Non-profits' }, other: { ar: 'أخرى', en: 'Other' } }
 export const useEmployerSignup = () => useMutation({ mutationFn: (b: FormData) => api('/public/talent/employers', { method: 'POST', body: b }) })
-export interface EmployerReq { id: number; name_ar: string; name_en: string | null; sector: string; governorate: Bi | null; cr_no: string; website: string | null; contact_name: string; contact_title: string | null
+export interface EmployerReq { id: number; type: 'employer' | 'institution'; inst_kind: string | null; name_ar: string; name_en: string | null; sector: string; governorate: Bi | null; cr_no: string; website: string | null; contact_name: string; contact_title: string | null
   email: string; phone: string; doc_file_id: number | null; note: string | null; status: 'pending' | 'approved' | 'rejected'; decision_note: string | null; company: { slug: string; id: number } | null; created_at: string; decided_at: string | null; suggest_slug: string | null }
 export const useEmployerRequests = (status: string) => useQuery({ queryKey: ['platform', 'talent', 'employers', status], queryFn: () => api<{ data: EmployerReq[]; pending: number }>(`/platform/talent/employers?status=${status}`) })
 export const useApproveEmployer = () => useMutation({ mutationFn: (v: { id: number; slug: string; name_en: string }) => api<{ data: { slug: string; link: string | null } }>(`/platform/talent/employers/${v.id}/approve`, { json: v }), onSuccess: pRefresh })
 export const useRejectEmployer = () => useMutation({ mutationFn: (v: { id: number; note: string }) => api(`/platform/talent/employers/${v.id}/reject`, { json: v }), onSuccess: pRefresh })
 export interface LedgerRow { id: number; event: string; intro: string | null; at: string; company: Bi | null; profile: string | null; hash: string }
 export const useTalentLedger = () => useQuery({ queryKey: ['platform', 'talent', 'ledger'], queryFn: () => api<{ data: LedgerRow[]; verify: { ok: boolean; count: number; broken_at: number | null }; stats: { sent: number; accepted: number; declined: number; open: number } }>('/platform/talent/ledger') })
+
+// ─── 29c: المؤسسات التعليمية والدفعات وتوثيق المؤهل ───
+export interface VBadge { index: number; level: string; institution_id: number; institution: Bi; honors: boolean; at: string | null; entry: { degree: Degree; institution: string; major: string; year: number | null } }
+export interface MyVerification { id: number; status: 'pending' | 'verified' | 'rejected' | 'revoked'; entry: { degree: Degree; institution: string; major: string; year: number | null }; student_no: string; note: string | null; honors: boolean; institution: Bi; created_at: string }
+export const VSTATUS: Record<string, [Bi, 'brass' | 'brand' | 'danger' | 'neutral']> = { pending: [{ ar: 'قيد المراجعة', en: 'Under review' }, 'brass'], verified: [{ ar: 'موثّق', en: 'Verified' }, 'brand'],
+  rejected: [{ ar: 'لم يُؤكَّد', en: 'Not confirmed' }, 'danger'], revoked: [{ ar: 'سُحب التوثيق', en: 'Withdrawn' }, 'neutral'], cancelled: [{ ar: 'ملغى', en: 'Cancelled' }, 'neutral'] }
+export const INST_KINDS: Record<string, Bi> = { university: { ar: 'جامعة', en: 'University' }, institute_public: { ar: 'معهد تقاني حكومي', en: 'Public technical institute' }, institute_private: { ar: 'معهد خاص', en: 'Private institute' },
+  training_center: { ar: 'مركز تدريب', en: 'Training centre' }, tourism_school: { ar: 'مدرسة فندقية وسياحية', en: 'Hospitality & tourism school' } }
+export const useInstitutions = (on: boolean) => useQuery({ queryKey: ['talent', 'institutions'], enabled: on, queryFn: () => api<{ data: { id: number; name: Bi; kind: string }[] }>('/me/talent/institutions').then(r => r.data) })
+export const useCohortInfo = (token?: string) => useQuery({ queryKey: ['public', 'talent-cohort', token], enabled: !!token, retry: false,
+  queryFn: () => api<{ data: { institution_id: number; institution: Bi; cohort: string; program: string; year: number } }>(`/public/talent/cohort/${token}`).then(r => r.data) })
+export const useRequestVerification = () => useMutation({ mutationFn: (v: { institution_id: number; index: number; student_no: string; cohort?: string }) => api<TalentPage>('/me/talent/verifications', { json: v }), onSuccess: set })
+export const useCancelVerification = () => useMutation({ mutationFn: (id: number) => api<TalentPage>(`/me/talent/verifications/${id}/cancel`, { json: {} }), onSuccess: set })
+
+export interface Cohort { id: number; name: string; program: string; year: number; status: 'open' | 'closed'; invite_url: string; honors_rule: string | null; honors_signed_name: string | null; honors_signed_at: string | null
+  members_count: number | null; claimed_count: number | null
+  members?: { id: number; student_no: string; name: string; major: string; degree: Degree; grad_year: number | null; grade: string | null; honors: boolean; claimed: boolean; verification: string | null }[] }
+export interface InstStats { members: number; claimed: number; verified: number; published: number; pending: number; intros: number; accepted: number }
+export interface VRequest { id: number; status: string; entry: MyVerification['entry']; student_no: string; note: string | null; honors: boolean; name: string | null; name_en: string | null; created_at: string; decided_at: string | null
+  member: { id: number; name: string; major: string; degree: Degree; grad_year: number | null; grade: string | null; honors: boolean; cohort: string | null; name_match: boolean } | null }
+const iRefresh = () => queryClient.invalidateQueries({ queryKey: ['institute'] })
+export const useInstitute = () => useQuery({ queryKey: ['institute'], queryFn: () => api<{ stats: InstStats; cohorts: Cohort[]; can: { edit: boolean; decide: boolean; create: boolean } }>('/hr/institute') })
+export const useCohort = (id: number | null) => useQuery({ queryKey: ['institute', 'cohort', id], enabled: !!id, queryFn: () => api<{ data: Cohort }>(`/hr/institute/cohorts/${id}`).then(r => r.data) })
+export const useSaveCohort = () => useMutation({ mutationFn: (v: { id?: number; name: string; program: string; year: number; status?: string }) => v.id ? api(`/hr/institute/cohorts/${v.id}`, { method: 'PUT', json: v }) : api('/hr/institute/cohorts', { json: v }), onSuccess: iRefresh })
+export const useRotateInvite = () => useMutation({ mutationFn: (id: number) => api(`/hr/institute/cohorts/${id}/invite`, { json: {} }), onSuccess: iRefresh })
+export interface ImportResult { rows: number; valid: number; new: number; errors: { row: number; student_no: string; errors: string[] }[]; imported: boolean }
+export const useImportCohort = () => useMutation({ mutationFn: (v: { id: number; file: File; commit: boolean }) => { const b = new FormData(); b.append('file', v.file); if (v.commit) b.append('commit', '1'); return api<{ data: ImportResult }>(`/hr/institute/cohorts/${v.id}/import`, { method: 'POST', body: b }).then(r => r.data) }, onSuccess: iRefresh })
+export const useSignHonors = () => useMutation({ mutationFn: (v: { id: number; member_ids: number[]; rule: string; signed_name: string }) => api(`/hr/institute/cohorts/${v.id}/honors`, { json: v }), onSuccess: iRefresh })
+export const useVRequests = (status: string) => useQuery({ queryKey: ['institute', 'requests', status], queryFn: () => api<{ data: VRequest[]; pending: number }>(`/hr/institute/verifications?status=${status}`) })
+export const useDecideVerification = () => useMutation({ mutationFn: (v: { id: number; decision: 'verified' | 'rejected' | 'revoked'; note?: string }) => api(`/hr/institute/verifications/${v.id}`, { json: v }), onSuccess: iRefresh })
+export const useVerifyMatched = () => useMutation({ mutationFn: () => api<{ verified: number }>('/hr/institute/verifications/matched', { json: {} }), onSuccess: iRefresh })
