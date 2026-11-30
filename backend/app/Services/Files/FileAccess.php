@@ -66,6 +66,10 @@ class FileAccess
             ?? (($p = \App\Models\PaymentRequest::where('file_id', $f->id)->first()) ? \App\Models\External::find($p->external_id) : null)
             ?? (($dl = \App\Models\Deliverable::where('file_id', $f->id)->first()) ? \App\Models\External::find(\App\Models\Assignment::whereKey($dl->assignment_id)->value('external_id')) : null);
         if ($x) return ['module' => 'externals', 'owner' => $x->user_id ?: $f->uploaded_by, 'label' => 'external:'.$x->ref];
+        // UHR TALENT (29a): صورة الملف وسيرته وإيصال الدفع — لصاحبها ولمشرفي المنصة؛ رمز QR للحساب البنكي — لأي حساب مسجّل
+        if ($tp = \App\Models\TalentProfile::where('photo_file_id', $f->id)->orWhere('cv_file_id', $f->id)->first()) return ['module' => 'talent', 'owner' => $tp->user_id, 'label' => 'talent:'.$tp->id];
+        if ($tr = \App\Models\TalentPremiumRequest::where('receipt_file_id', $f->id)->first()) return ['module' => 'talent', 'owner' => $tr->user_id, 'label' => 'talent-receipt:'.$tr->id];
+        if ((int) (\App\Services\Talent\Passport::cfg()['premium']['qr_file_id'] ?? 0) === $f->id) return ['module' => 'talent_qr', 'owner' => null, 'label' => 'talent-qr'];
         return null;
     }
 
@@ -82,6 +86,8 @@ class FileAccess
         if (! $owner) return false;
         if ($owner['module'] === 'avatar') return $user->company_id && $user->company_id === $f->company_id || $owner['owner'] === $user->id;
         if ($owner['owner'] && $owner['owner'] === $user->id) return true;
+        if ($owner['module'] === 'talent_qr') return true;
+        if ($owner['module'] === 'talent') return $user->portal() === 'platform';
         if (! $user->company_id || $user->company_id !== $f->company_id || ! Perm::can($user, $owner['module'])) return false;
         if (! empty($owner['manage_only']) && ! Perm::can($user, $owner['module'], 'edit')) return false;
         // مستندات الموظف: ضمن نطاق رؤية المستخدم (خاصته/فريقه/الكل)، والحساس لأدواره فقط

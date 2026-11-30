@@ -25,7 +25,7 @@ export function useMe() {
 }
 
 // تبديل المستخدم: نُسقط كل بيانات المستخدم السابق، ونحدّث ['me'] في مكانه (لا clear حتى لا ينفصل مراقب useMe)
-const setMe = (r: { user: SessionUser | null }) => { queryClient.removeQueries({ predicate: q => !(q.queryKey[0] === 'me' && q.queryKey.length === 1) && q.queryKey[0] !== 'public' }); queryClient.setQueryData(['me'], r.user) }
+export const setMe = (r: { user: SessionUser | null }) => { queryClient.removeQueries({ predicate: q => !(q.queryKey[0] === 'me' && q.queryKey.length === 1) && q.queryKey[0] !== 'public' }); queryClient.setQueryData(['me'], r.user) }
 
 /** اللغة والمظهر محفوظان في الحساب (67): يُطبَّقان عند الدخول، وكل تغيير من أزرار الرأس يُحفظ في الحساب */
 const applyPrefs = (u: SessionUser | null) => { if (!u?.prefs) return; syncing = false; setLang(u.prefs.locale); setTheme(u.prefs.theme); syncing = true }

@@ -1,0 +1,144 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Exceptions\ApiException;
+use App\Http\Controllers\Controller;
+use App\Models\TalentPremiumRequest;
+use App\Models\TalentProfile;
+use App\Services\Talent\Passport;
+use App\Services\Talent\Premium;
+use App\Support\Audit;
+use App\Support\L;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+/** UHR TALENT (29a): الصفحة العامة /talent، التسجيل، و«جواز الموهبة» لصاحبه مع طلبات «الظهور المميّز» */
+class TalentController extends Controller
+{
+    public function __construct(private Passport $passport, private Premium $premium) {}
+
+    /** أرقام مجمّعة للصفحة العامة (بلا بيانات فردية) */
+    public function landing(): JsonResponse
+    {
+        $cfg = Passport::cfg();
+        return response()->json(['data' => [
+            'enabled' => (bool) $cfg['enabled'], 'min_age' => (int) $cfg['min_age'],
+            'stats' => ['published' => TalentProfile::where('status', 'published')->count(), 'governorates' => TalentProfile::where('status', 'published')->whereNotNull('governorate')->distinct()->count('governorate')],
+            'premium' => Premium::ready($cfg),
+        ]]);
+    }
+
+    public function register(Request $request): JsonResponse
+    {
+        $u = $this->passport->register($request->all());
+        Auth::login($u);
+        $request->session()->regenerate();
+        Audit::record('auth.login', $u);
+        return response()->json(['user' => $u->refresh()->sessionPayload()], 201);
+    }
+
+    public function show(Request $request): JsonResponse
+    {
+        $u = $request->user();
+        $p = $this->passport->forUser($u)?->load('user');
+        $cfg = Passport::cfg();
+        return response()->json(['data' => $p ? Passport::row($p) : null, 'premium' => $p ? Premium::client($p) : null,
+            'options' => ['governorates' => Passport::governorates(), 'skills' => $cfg['skills'], 'degrees' => Passport::DEGREES, 'contracts' => Passport::CONTRACTS,
+                'currencies' => Passport::SALARY_CURRENCIES, 'min_age' => (int) $cfg['min_age'], 'publish_min' => (int) $cfg['publish_min']],
+            'account' => ['name' => $u->name, 'name_en' => $u->name_en, 'email' => $u->email]]);
+    }
+
+    public function start(Request $request): JsonResponse
+    {
+        $request->validate(['agree' => ['accepted'], 'adult' => ['accepted']]);
+        $this->passport->start($request->user());
+        return $this->show($request);
+    }
+
+    public function save(Request $request): JsonResponse
+    {
+        $v = $request->validate(['section' => ['required', 'string'], 'step' => ['nullable', 'integer', 'between:1,9'], 'data' => ['required', 'array']]);
+        $this->passport->save($this->mine($request), $v['section'], $v['data'], $v['step'] ?? null);
+        return $this->show($request);
+    }
+
+    public function step(Request $request): JsonResponse
+    {
+        $v = $request->validate(['step' => ['required', 'integer', 'between:1,9']]);
+        $this->mine($request)->update(['step' => $v['step']]);
+        return response()->json(['ok' => true]);
+    }
+
+    public function consents(Request $request): JsonResponse
+    {
+        $this->passport->consents($this->mine($request), $request->all());
+        return $this->show($request);
+    }
+
+    public function publish(Request $request): JsonResponse
+    {
+        $v = $request->validate(['publish' => ['required', 'boolean']]);
+        $this->passport->publish($this->mine($request), (bool) $v['publish']);
+        return $this->show($request);
+    }
+
+    public function photo(Request $request): JsonResponse
+    {
+        $p = $this->mine($request);
+        if ($request->hasFile('photo')) $this->passport->photo($p, $request->file('photo')); else $p->update(['photo_file_id' => null]);
+        return $this->show($request);
+    }
+
+    public function cv(Request $request): JsonResponse
+    {
+        $this->passport->cv($this->mine($request), $request->file('cv'));
+        return $this->show($request);
+    }
+
+    public function export(Request $request): JsonResponse
+    {
+        $p = $this->mine($request);
+        Audit::record('talent.exported', $p);
+        return response()->json(Passport::export($p))->header('Content-Disposition', 'attachment; filename="uhr-talent-profile.json"');
+    }
+
+    public function destroy(Request $request): JsonResponse
+    {
+        $v = $request->validate(['password' => ['required', 'string']]);
+        $this->passport->destroy($this->mine($request), $request->user(), $v['password']);
+        return response()->json(['ok' => true]);
+    }
+
+    public function requestPremium(Request $request): JsonResponse
+    {
+        $this->premium->request($this->mine($request), $request->user(), $request->only(['package', 'note']), $request->file('receipt'));
+        return $this->show($request);
+    }
+
+    public function attachReceipt(Request $request, int $id): JsonResponse
+    {
+        $request->validate(['receipt' => ['required', 'file']]);
+        $this->premium->attach($this->myRequest($request, $id), $request->file('receipt'), $request->input('note'));
+        return $this->show($request);
+    }
+
+    public function cancelPremium(Request $request, int $id): JsonResponse
+    {
+        $this->premium->cancel($this->myRequest($request, $id));
+        return $this->show($request);
+    }
+
+    private function mine(Request $request): TalentProfile
+    {
+        $p = $this->passport->forUser($request->user());
+        if (! $p) throw new ApiException(L::t('أنشئ ملفك المهني أولاً.', 'Create your profile first.'), 'no_profile', 404);
+        return $p->load('user');
+    }
+
+    private function myRequest(Request $request, int $id): TalentPremiumRequest
+    {
+        return TalentPremiumRequest::where('user_id', $request->user()->id)->findOrFail($id);
+    }
+}

@@ -16,9 +16,10 @@ import { usePortalContext } from '../../lib/public'
 import { CompanyLogo } from './parts'
 import { VolunteerSignup, ExpertSignup, VerifyCertificate } from './ExternalsPublic'
 import { Track } from './Track'
+import { TalentJoin, TalentLanding } from './Talent'
 
 /** صفحات الزائر: البوابة، فرص العمل، صفحة الشركة، صفحة الشاغر، التقديم، الدخول */
-export const PUBLIC_PAGES = ['', 'jobs', 'c', 'apply', 'applied', 'login', 'forgot', 'reset', 'activate', 'test', 'track', 'volunteer', 'experts', 'verify', 'td-survey', 'td-verify', 'td-approve', 'td-commit', 'handoff']
+export const PUBLIC_PAGES = ['', 'jobs', 'c', 'apply', 'applied', 'login', 'forgot', 'reset', 'activate', 'test', 'track', 'volunteer', 'experts', 'verify', 'td-survey', 'td-verify', 'td-approve', 'td-commit', 'handoff', 'talent']
 
 export function Public() {
   const L = useL(); const route = useRoute(); const { page, parts, query } = route
@@ -45,6 +46,8 @@ export function Public() {
         : page === 'td-commit' && parts[1] ? <TdCommit token={parts[1]} />
         : page === 'forgot' ? <Forgot />
         : page === 'track' ? <Track />
+        : page === 'talent' && parts[1] === 'join' ? <TalentJoin />
+        : page === 'talent' ? <TalentLanding />
         : page === 'volunteer' && parts[1] ? <VolunteerSignup token={parts[1]} />
         : page === 'experts' && parts[1] === 'join' && parts[2] ? <ExpertSignup slug={parts[2]} />
         : page === 'verify' ? <VerifyCertificate code={parts[1]} />
@@ -69,6 +72,7 @@ function PublicHeader() {
     <div className="flex items-center gap-4 min-w-0">
       {ctx ? <a href="/" className="flex items-center gap-2 min-w-0"><CompanyLogo c={ctx} size={34} /><span className="font-bold truncate hidden sm:inline">{bi(ctx.short, lang)}</span></a> : <a href="/" aria-label="UHR"><Logo h={30} /></a>}
       <a href="/jobs" className={`${link} hidden sm:inline-flex text-ink-2 hover:text-ink hover:bg-sub`}>{L('فرص العمل', 'Jobs')}</a>
+      <a href="/talent" className={`${link} hidden sm:inline-flex text-ink-2 hover:text-ink hover:bg-sub`}>{L('المواهب', 'Talent')}</a>
       <a href="/track" className={`${link} hidden md:inline-flex text-ink-2 hover:text-ink hover:bg-sub`}>{L('متابعة طلب', 'Track application')}</a>
     </div>
     <div className="flex items-center gap-2">

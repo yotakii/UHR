@@ -89,6 +89,25 @@ Route::prefix('public')->group(function () {
     });
 });
 
+// UHR TALENT (29a): الصفحة العامة والتسجيل، و«جواز الموهبة» لصاحب الحساب العام مع «الظهور المميّز»
+Route::get('/public/talent', [\App\Http\Controllers\Api\TalentController::class, 'landing']);
+Route::post('/public/talent/register', [\App\Http\Controllers\Api\TalentController::class, 'register'])->middleware('throttle:6,10,talent-register');
+Route::middleware(['auth', 'fresh', 'portal:candidate'])->prefix('me/talent')->controller(\App\Http\Controllers\Api\TalentController::class)->group(function () {
+    Route::get('/', 'show');
+    Route::post('/start', 'start');
+    Route::put('/', 'save')->middleware('throttle:120,1');
+    Route::put('/step', 'step');
+    Route::post('/consents', 'consents');
+    Route::post('/publish', 'publish');
+    Route::post('/photo', 'photo')->middleware('throttle:20,1');
+    Route::post('/cv', 'cv')->middleware('throttle:20,1');
+    Route::get('/export', 'export');
+    Route::delete('/', 'destroy')->middleware('throttle:10,1');
+    Route::post('/premium', 'requestPremium')->middleware('throttle:10,1');
+    Route::post('/premium/{id}/receipt', 'attachReceipt')->whereNumber('id')->middleware('throttle:10,1');
+    Route::post('/premium/{id}/cancel', 'cancelPremium')->whereNumber('id');
+});
+
 // الدخول والجلسة
 Route::prefix('auth')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
@@ -590,6 +609,13 @@ Route::middleware(['auth', 'fresh', 'portal:platform'])->prefix('platform')->gro
     Route::put('/mail', [\App\Http\Controllers\Api\MailLogController::class, 'saveSettings']);
     Route::post('/mail/test', [\App\Http\Controllers\Api\MailLogController::class, 'test'])->middleware('throttle:6,1,mail-test');
     Route::get('/mail/log', [\App\Http\Controllers\Api\MailLogController::class, 'platform']);
+    // UHR TALENT (29a): الطلبات المميّزة وتثبيت الدفع، الملفات، الإعدادات
+    Route::get('/talent', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'index']);
+    Route::post('/talent/premium/{id}', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'decide'])->whereNumber('id');
+    Route::post('/talent/profiles/{id}/revoke', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'revoke'])->whereNumber('id');
+    Route::get('/talent/settings', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'settings']);
+    Route::put('/talent/settings', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'saveSettings']);
+    Route::post('/talent/settings/qr', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'qr']);
 });
 
 // الدفعة 21 — واجهة أحداث الأجهزة وبوابات الفروع: X-Device-Id + توقيع HMAC (أو X-Device-Key)، والتفعيل برمز لمرة واحدة

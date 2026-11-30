@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { LogOut, Loader2, Search, ClipboardCheck, Trash2 } from 'lucide-react'
+import { LogOut, Loader2, Search, ClipboardCheck, Trash2, FileUser, Inbox } from 'lucide-react'
 import { useL, useLang, bi, fmtDate } from '../../lib/store'
 import { navigate, useRoute } from '../../lib/router'
 import { useEraseApplication } from '../../lib/tests'
@@ -10,6 +10,8 @@ import { STAGES, useMyApplication, useMyApplications, useRespondOffer, type MyAp
 import { Btn, Panel, Badge, SignaturePad, Field, KV, Seg, Empty, toast } from '../../ui/kit'
 import { Logo, LangToggle, ThemeToggle } from '../../ui/brand'
 import { Lifecycle, Paper, OfferDoc, DecisionDoc, SigBox } from '../../ui/docs'
+import { BellMenu } from '../console/Shell'
+import { PassportApp } from './Passport'
 
 type Choice = 'accepted' | 'negotiation' | 'declined'
 const ORDER = ['new', 'screening', 'interview', 'technical', 'offer', 'hired']
@@ -19,15 +21,23 @@ export function CandidateHome({ user }: { user: SessionUser }) {
   const L = useL(); const lang = useLang()
   const logout = useLogout()
   const route = useRoute()
-  const id = route.page === 'my' && route.id ? Number(route.id) : null
+  const passport = route.page === 'my' && route.parts[1] === 'passport'
+  const id = route.page === 'my' && route.id && /^\d+$/.test(route.id) ? Number(route.id) : null
+  const [bell, setBell] = useState(false)
+  const tab = (to: string, on: boolean, icon: React.ReactNode, label: string) => <a href={to} aria-current={on ? 'page' : undefined}
+    className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-[13px] font-semibold ${on ? 'bg-brand-soft text-brand-2' : 'text-ink-2 hover:text-ink hover:bg-sub'}`}>{icon}<span className="hidden sm:inline">{label}</span></a>
   return <div className="min-h-full flex flex-col">
-    <header className="h-16 bg-surface border-b border-line flex items-center justify-between gap-3 px-5 md:px-8">
-      <div className="flex items-center gap-4"><a href="/" aria-label="UHR"><Logo /></a>
-        <a href="/jobs" className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-[13px] font-semibold text-ink-2 hover:text-ink hover:bg-sub"><Search size={15} />{L('فرص العمل', 'Jobs')}</a></div>
-      <div className="flex items-center gap-3"><span className="text-[13px] text-ink-2 hidden sm:block">{bi(user.name, lang)}</span><LangToggle /><span className="hidden sm:inline-flex"><ThemeToggle /></span><Btn size="sm" kind="ghost" icon={<LogOut size={15} />} onClick={() => logout.mutate()} disabled={logout.isPending}><span className="hidden sm:inline">{L('خروج', 'Sign out')}</span></Btn></div>
+    <header className="h-16 bg-surface border-b border-line flex items-center justify-between gap-3 px-4 md:px-8 print:hidden">
+      <div className="flex items-center gap-1.5 md:gap-3 min-w-0"><a href="/" aria-label="UHR" className="me-1"><Logo /></a>
+        {tab('/my', !passport, <Inbox size={15} />, L('طلباتي', 'My applications'))}
+        {tab('/my/passport', passport, <FileUser size={15} />, L('ملفي المهني', 'My profile'))}
+        {tab('/jobs', false, <Search size={15} />, L('فرص العمل', 'Jobs'))}</div>
+      <div className="flex items-center gap-2"><span className="text-[13px] text-ink-2 hidden lg:block">{bi(user.name, lang)}</span>
+        <BellMenu open={bell} setOpen={setBell} linkOf={l => l.startsWith('talent') ? '/my/passport' : l.startsWith('cand') || l.startsWith('application') ? '/my' : null} />
+        <LangToggle /><span className="hidden sm:inline-flex"><ThemeToggle /></span><Btn size="sm" kind="ghost" icon={<LogOut size={15} />} onClick={() => logout.mutate()} disabled={logout.isPending}><span className="hidden sm:inline">{L('خروج', 'Sign out')}</span></Btn></div>
     </header>
-    <main className="flex-1 max-w-5xl w-full mx-auto px-5 md:px-8 py-6 space-y-5">
-      {id ? <ApplicationDetail id={id} /> : <MyApplications />}
+    <main className="flex-1 max-w-5xl w-full mx-auto px-4 md:px-8 py-6 space-y-5">
+      {passport ? <PassportApp /> : id ? <ApplicationDetail id={id} /> : <MyApplications />}
     </main>
   </div>
 }
@@ -43,6 +53,10 @@ function MyApplications() {
       <div><h1 className="text-[22px] font-bold">{L('طلباتي', 'My applications')}</h1><p className="text-ink-2 text-[14px]">{L('كل طلبات التوظيف التي قدّمتها، لدى كل الشركات.', 'All the job applications you submitted, across companies.')}</p></div>
       <a href="/jobs" className="inline-flex items-center gap-2 rounded-lg border font-semibold h-9 px-3.5 bg-brand text-on-brand border-brand hover:brightness-110"><Search size={15} />{L('تصفّح فرص العمل', 'Browse jobs')}</a>
     </div>
+    <a href="/my/passport" className="hoverlift rounded-2xl border border-brand/30 bg-brand-soft/30 p-4 flex items-center gap-3">
+      <span className="size-11 rounded-xl grid place-items-center bg-brand-soft text-brand shrink-0"><FileUser size={20} /></span>
+      <span className="min-w-0"><span className="block font-semibold">{L('ملفي المهني على UHR TALENT', 'My UHR TALENT profile')}</span>
+        <span className="block text-[13px] text-ink-2">{L('ملف واحد يصل إلى جهات التوظيف دون هويتك حتى توافق، مع سيرة ذاتية بالعربية والإنكليزية.', 'One profile that reaches employers anonymously until you agree, with a bilingual CV.')}</span></span></a>
     {isLoading && <div className="grid place-items-center py-20"><Loader2 className="animate-spin text-brand" /></div>}
     {error && <Panel><Empty title={L('تعذّر تحميل طلباتك', 'Could not load your applications')} action={<Btn onClick={() => refetch()}>{L('إعادة المحاولة', 'Retry')}</Btn>}>{error.message}</Empty></Panel>}
     {data?.length === 0 && <Panel><Empty title={L('لا توجد طلبات بعد', 'No applications yet')} action={<a href="/jobs" className="underline text-brand">{L('ابدأ بالتقديم على وظيفة', 'Start by applying for a job')}</a>} /></Panel>}

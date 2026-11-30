@@ -358,6 +358,22 @@ class Settings
         'portal_hosts' => ['base_domain' => '', 'redirect_employees' => true],   // الموظف الداخل من البوابة العامة يُنقل لعنوان بوابة شركته
         // إشعارات تطبيق الجوال (Firebase): مفتاح حساب الخدمة JSON مشفّراً؛ فارغ = بلا إشعارات خارج التطبيق
         'push' => ['enabled' => true, 'credentials' => ''],
+        // UHR TALENT (29a): «جواز الموهبة» + «الظهور المميّز» بدفع يدوي. الباقات بمبلغ 0 أو بلا حساب بنكي = الاشتراك غير متاح بعد
+        'talent' => [
+            'enabled' => true, 'min_age' => 18, 'consent_version' => '1.0', 'publish_min' => 60,
+            'premium' => [
+                'enabled' => true, 'remind_days' => 7,
+                'packages' => [
+                    ['key' => 'm1', 'ar' => 'شهر واحد', 'en' => 'One month', 'days' => 30, 'amount' => 0, 'currency' => 'USD'],
+                    ['key' => 'm3', 'ar' => 'ثلاثة أشهر', 'en' => 'Three months', 'days' => 90, 'amount' => 0, 'currency' => 'USD'],
+                    ['key' => 'm6', 'ar' => 'ستة أشهر', 'en' => 'Six months', 'days' => 180, 'amount' => 0, 'currency' => 'USD'],
+                ],
+                'bank' => ['name' => '', 'holder' => '', 'account' => '', 'iban' => '', 'note_ar' => '', 'note_en' => ''],
+                'qr_file_id' => null,
+            ],
+            'skills' => ['خدمة العملاء', 'الاستقبال الفندقي', 'إدارة الحجوزات', 'خدمة الطعام والمشروبات', 'التدبير الفندقي', 'تنظيم الفعاليات', 'الطهي', 'المبيعات',
+                'Microsoft Excel', 'Microsoft Word', 'المحاسبة', 'التسويق الرقمي', 'التصميم الغرافيكي', 'البرمجة', 'إدارة المشاريع', 'التواصل', 'العمل ضمن فريق', 'حل المشكلات'],
+        ],
         'mail' => ['host' => '', 'port' => 587, 'encryption' => 'tls', 'username' => '', 'password' => '', 'from_address' => '', 'from_name' => 'UHR', 'log_days' => 90],
         'portal' => [
             'brand_latin' => 'UHR · ATMATA GROUP',
