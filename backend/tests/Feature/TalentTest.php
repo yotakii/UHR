@@ -74,7 +74,14 @@ class TalentTest extends TestCase
         $this->postJson('/api/me/talent/publish', ['publish' => true])->assertOk()->assertJsonPath('data.status', 'published');
         // سحب الموافقة يخفي الملف فوراً
         $this->postJson('/api/me/talent/consents', ['showcase' => false, 'marketing' => false])->assertOk()->assertJsonPath('data.status', 'paused');
-        $this->getJson('/api/me/talent/export')->assertOk()->assertJsonPath('name', 'نور الخطيب')->assertJsonPath('preferences.salary', 250);
+        // «تصدير بياناتي» = ملف Excel مقروء بورقة لكل قسم
+        $res = $this->get('/api/me/talent/export', ['Accept-Language' => 'ar'])->assertOk()->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $reader = new \OpenSpout\Reader\XLSX\Reader(); $reader->open($res->baseResponse->getFile()->getPathname());
+        $sheets = []; foreach ($reader->getSheetIterator() as $sh) { $rows = []; foreach ($sh->getRowIterator() as $r) $rows[] = $r->toArray(); $sheets[$sh->getName()] = $rows; }
+        $reader->close();
+        $this->assertSame(['ملفي', 'التعليم', 'الخبرة', 'المهارات', 'اللغات', 'الدورات', 'المشاريع', 'ما أبحث عنه', 'الظهور المميّز'], array_keys($sheets));
+        $this->assertContains(['الاسم', 'نور الخطيب'], $sheets['ملفي']);
+        $this->assertSame('250 USD', collect($sheets['ما أبحث عنه'])->firstWhere(0, 'الراتب المتوقع')[1]);
         // الصورة والسيرة: لصاحبها فقط (ولمشرف المنصة) — لا لحساب متقدم آخر
         $this->postJson('/api/me/talent/photo', ['photo' => UploadedFile::fake()->image('me.jpg')])->assertOk();
         $photo = TalentProfile::firstOrFail()->photo_file_id;

@@ -15,7 +15,7 @@ class RequireAgent
     {
         $key = (string) $request->header('X-Agent-Key');
         $a = strlen($key) >= 32 ? PcAgent::allCompanies()->with('company')->where('key_hash', hash('sha256', $key))->first() : null;
-        if (! $a || ! $a->active || $a->company?->status !== 'active') {
+        if (! $a || ! $a->active || $a->company?->status !== 'active' || in_array($a->company?->trialStatus(), ['read_only', 'locked'], true)) {
             return response()->json(['message' => L::t('الوكيل غير مسجّل أو موقوف — راجع الموارد البشرية.', 'This agent is not registered or was disabled — contact HR.'), 'code' => 'agent_unknown'], 401);
         }
         $request->attributes->set('agent', $a);

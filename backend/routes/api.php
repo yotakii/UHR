@@ -624,6 +624,11 @@ Route::middleware(['auth', 'fresh'])->group(function () {
 // مدير المنصة (Atmata)
 Route::middleware(['auth', 'fresh', 'portal:platform'])->prefix('platform')->group(function () {
     Route::get('/overview', [PlatformController::class, 'overview']);
+    // الحسابات التجريبية للشركات: إنشاء بمدة، تمديد، تحويل لاشتراك، قفل، إعادة رابط التفعيل، الإعدادات
+    Route::get('/trials', [\App\Http\Controllers\Api\Platform\TrialController::class, 'index']);
+    Route::post('/trials', [\App\Http\Controllers\Api\Platform\TrialController::class, 'store'])->middleware('throttle:20,1');
+    Route::put('/trials/settings', [\App\Http\Controllers\Api\Platform\TrialController::class, 'settings']);
+    Route::post('/trials/{id}/{action}', [\App\Http\Controllers\Api\Platform\TrialController::class, 'action'])->whereNumber('id')->whereIn('action', ['extend', 'convert', 'lock', 'resend']);
     Route::get('/companies', [PlatformController::class, 'companies']);
     Route::post('/companies', [PlatformController::class, 'storeCompany']);
     Route::post('/companies/{id}', [PlatformController::class, 'updateCompany'])->whereNumber('id');   // multipart مع الشعار

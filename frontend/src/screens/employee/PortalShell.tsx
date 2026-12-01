@@ -1,3 +1,4 @@
+import { TrialBanner } from '../../ui/trial'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { LogOut, UserRound, MoreHorizontal, ChevronDown, Settings2 } from 'lucide-react'
 import { useL, useLang, bi } from '../../lib/store'
@@ -73,6 +74,7 @@ export function PortalShell({ user, tabs, more, children, linkOf }: { user: Sess
         </div>
       </nav>
     </header>
+    <TrialBanner user={user} />
     <main className="flex-1 max-w-[1180px] w-full mx-auto px-4 md:px-6 py-6 pb-24 lg:pb-8" onClick={close}>{children}</main>
     <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-surface/95 backdrop-blur border-t border-line grid grid-cols-5" data-noprint>
       {tabs.slice(0, 5).map(t => <a key={t.to} href={t.to} onClick={close} className={`relative h-16 flex flex-col items-center justify-center gap-1 text-[11px] ${active(t.to) ? 'text-brand font-semibold' : 'text-ink-3'}`}>

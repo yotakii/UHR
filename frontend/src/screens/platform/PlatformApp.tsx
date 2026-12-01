@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { LayoutGrid, Building2, ClipboardCheck, Type, Briefcase, Inbox, Clock, CheckCircle2, XCircle, MapPin, DatabaseBackup, ScanText, Mail, Smartphone, FileUser } from 'lucide-react'
+import { LayoutGrid, Building2, ClipboardCheck, Type, Briefcase, Inbox, Clock, CheckCircle2, XCircle, MapPin, DatabaseBackup, ScanText, Mail, Smartphone, FileUser, Hourglass } from 'lucide-react'
 import { useL, useLang, bi, fmtDateTime } from '../../lib/store'
 import { useRoute } from '../../lib/router'
 import type { SessionUser } from '../../lib/session'
@@ -16,6 +16,7 @@ import { CvReading } from './CvReading'
 import { PushSettings } from './PushSettings'
 import { MailSettings } from './MailSettings'
 import { TalentAdmin } from './TalentAdmin'
+import { Trials } from './Trials'
 
 /** لوحة مدير المنصة: نظرة عامة، الشركات، مراجعة الشواغر، نصوص البوابة */
 export function PlatformApp({ user }: { user: SessionUser }) {
@@ -25,6 +26,7 @@ export function PlatformApp({ user }: { user: SessionUser }) {
   const items: NavItem[] = [
     { to: '/platform', icon: <LayoutGrid size={18} />, label: L('نظرة عامة', 'Overview') },
     { to: '/platform/companies', icon: <Building2 size={18} />, label: L('الشركات', 'Companies'), group: L('المنصة', 'Platform') },
+    { to: '/platform/trials', icon: <Hourglass size={18} />, label: L('الحسابات التجريبية', 'Trial accounts'), group: L('المنصة', 'Platform') },
     { to: '/platform/reviews', icon: <ClipboardCheck size={18} />, label: L('مراجعة الشواغر', 'Job reviews'), count: pending, group: L('المنصة', 'Platform') },
     { to: '/platform/talent', icon: <FileUser size={18} />, label: 'UHR TALENT', group: L('المنصة', 'Platform') },
     { to: '/platform/portal', icon: <Type size={18} />, label: L('نصوص البوابة', 'Portal texts'), group: L('المنصة', 'Platform') },
@@ -34,8 +36,8 @@ export function PlatformApp({ user }: { user: SessionUser }) {
     { to: '/platform/backups', icon: <DatabaseBackup size={18} />, label: L('النسخ الاحتياطي', 'Backups'), group: L('المنصة', 'Platform') },
   ]
   const sub = route.parts[1]
-  return <Shell items={items} user={user} linkOf={l => l.startsWith('talent-premium:') ? `/platform/talent?status=all&id=${l.split(':')[1]}` : l.startsWith('talent-employer:') ? '/platform/talent?tab=employers' : l === 'talent-fees' ? '/platform/talent?tab=commissions' : null} org="Atmata · UHR" sub={L('إدارة منصة UHR وبوابة فرص العمل', 'UHR platform & jobs portal administration')}>
-    {sub === 'companies' && route.parts[2] && /^\d+$/.test(route.parts[2]) ? <CompanyDetailPage id={Number(route.parts[2])} /> : sub === 'companies' ? <Companies /> : sub === 'reviews' ? <Reviews /> : sub === 'portal' ? <PortalTexts /> : sub === 'backups' ? <PlatformBackups /> : sub === 'cv-reading' ? <CvReading /> : sub === 'mail' ? <MailSettings /> : sub === 'push' ? <PushSettings /> : sub === 'talent' ? <TalentAdmin /> : <OverviewPage />}
+  return <Shell items={items} user={user} linkOf={l => l.startsWith('talent-premium:') ? `/platform/talent?status=all&id=${l.split(':')[1]}` : l.startsWith('talent-employer:') ? '/platform/talent?tab=employers' : l === 'talent-fees' ? '/platform/talent?tab=commissions' : l === 'trials' ? '/platform/trials' : null} org="Atmata · UHR" sub={L('إدارة منصة UHR وبوابة فرص العمل', 'UHR platform & jobs portal administration')}>
+    {sub === 'companies' && route.parts[2] && /^\d+$/.test(route.parts[2]) ? <CompanyDetailPage id={Number(route.parts[2])} /> : sub === 'companies' ? <Companies /> : sub === 'reviews' ? <Reviews /> : sub === 'portal' ? <PortalTexts /> : sub === 'backups' ? <PlatformBackups /> : sub === 'cv-reading' ? <CvReading /> : sub === 'mail' ? <MailSettings /> : sub === 'push' ? <PushSettings /> : sub === 'talent' ? <TalentAdmin /> : sub === 'trials' ? <Trials /> : <OverviewPage />}
   </Shell>
 }
 

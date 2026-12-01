@@ -21,6 +21,7 @@ import { BranchCheckin } from './screens/public/BranchCheckin'
 import { ApproveLink } from './screens/public/ApproveLink'
 import { startRealtime, stopRealtime } from './lib/realtime'
 import { MobileApp } from './screens/mobile/MobileApp'
+import { TrialLocked, trialOf } from './ui/trial'
 
 function Splash() {
   return <div className="min-h-full grid place-items-center app-glow"><div className="flex flex-col items-center gap-4"><Logo h={34} /><Loader2 className="animate-spin text-brand" size={22} /></div></div>
@@ -51,6 +52,8 @@ function Root() {
   if (route.page === 'td-checkin' && route.parts[1]) return <TdCheckin token={route.parts[1]} user={user} />
   // صفحات البوابة العامة متاحة للجميع؛ الصفحة الرئيسية لكل حساب = واجهته
   if (route.page && PUBLIC_PAGES.includes(route.page) && route.page !== 'login') return <Public />
+  // شركة تجريبية انتهت مهلتها: شاشة القفل فقط (البيانات محفوظة)
+  if (trialOf(user)?.status === 'locked') return <TrialLocked user={user} />
   if (user.portal === 'platform') return <PlatformApp user={user} />
   if (user.portal === 'hr') return <HrApp user={user} />
   if (user.portal === 'external') return <ExternalApp user={user} />

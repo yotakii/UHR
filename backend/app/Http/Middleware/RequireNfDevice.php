@@ -29,7 +29,7 @@ class RequireNfDevice
         $d = null;
         if ($id !== '') $d = Device::allCompanies()->with('company')->where(fn ($q) => $q->where('code', $id)->when(ctype_digit($id), fn ($w) => $w->orWhere('id', (int) $id)))->first();
         elseif (strlen($key) >= 32) $d = Device::allCompanies()->with('company')->where('key_hash', hash('sha256', $key))->first();
-        if (! $d || ! $d->active || $d->status !== 'active' || $d->company?->status !== 'active') return $deny();
+        if (! $d || ! $d->active || $d->status !== 'active' || $d->company?->status !== 'active' || in_array($d->company?->trialStatus(), ['read_only', 'locked'], true)) return $deny();
 
         return Tenant::run($d->company, function () use ($request, $next, $d, $key, $sig, $deny) {
             $signed = $sig !== '' && $d->secret && hash_equals(hash_hmac('sha256', $request->getContent(), $d->secret), $sig);

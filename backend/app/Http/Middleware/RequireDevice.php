@@ -18,7 +18,7 @@ class RequireDevice
     {
         $key = (string) $request->header('X-Device-Key');
         $d = strlen($key) >= 32 ? Device::allCompanies()->with('company')->where('key_hash', hash('sha256', $key))->first() : null;
-        if (! $d || ! $d->active || $d->company?->status !== 'active') {
+        if (! $d || ! $d->active || $d->company?->status !== 'active' || in_array($d->company?->trialStatus(), ['read_only', 'locked'], true)) {
             return response()->json(['message' => L::t('الجهاز غير مسجّل أو موقوف — راجع الموارد البشرية.', 'This device is not registered or was disabled — contact HR.'), 'code' => 'device_unknown'], 401);
         }
         $request->attributes->set('device', $d);

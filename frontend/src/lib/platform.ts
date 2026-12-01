@@ -72,3 +72,19 @@ export const useSaveMail = () => useMutation({
   onSuccess: d => queryClient.setQueryData(['platform', 'mail'], d),
 })
 export const useTestMail = () => useMutation({ mutationFn: (to: string) => api<{ message: string }>('/platform/mail/test', { json: { to } }), onSettled: () => queryClient.invalidateQueries({ queryKey: ['mail-log'] }) })
+
+// الحسابات التجريبية للشركات: الحالة والاستخدام فقط — لا بيانات من داخل الشركة
+export type TrialStatus = 'trial' | 'read_only' | 'locked' | 'converted' | 'suspended'
+export interface TrialSettings { days: number; read_only_days: number; remind_days: number[]; sample: boolean; max_extend_days: number; contact_ar: string; contact_en: string; contact_email: string; contact_phone: string }
+export interface TrialRow extends CompanyCard {
+  id: number; state: 'trial' | 'converted'; status: TrialStatus; started_at: string | null; ends_at: string | null; read_only_until: string | null; days_left: number
+  extended_days: number; sample: boolean; contact: string | null; phone: string | null; note: string | null; converted_at: string | null; locked_manually: boolean
+  admin: { email: string; activated: boolean; last_login_at: string | null } | null
+  usage: { users: number; signed_in_7d: number; last_activity: string | null; actions_7d: number; employees: number }
+}
+export const useTrials = (status: string) => useQuery({ queryKey: ['platform', 'trials', status], placeholderData: p => p,
+  queryFn: () => api<{ data: TrialRow[]; counts: Partial<Record<TrialStatus, number>>; settings: TrialSettings }>(`/platform/trials${status ? `?status=${status}` : ''}`) })
+export const useCreateTrial = () => useMutation({ mutationFn: (v: Record<string, unknown>) => api<{ data: TrialRow; admin: { email: string; link: string | null } }>('/platform/trials', { json: v }), onSuccess: refresh })
+export const useTrialAction = () => useMutation({ mutationFn: (v: { id: number; action: 'extend' | 'convert' | 'lock' | 'resend'; days?: number; reason?: string; note?: string }) =>
+  api<{ data?: TrialRow; admin?: { email: string; link: string } }>(`/platform/trials/${v.id}/${v.action}`, { json: v }), onSuccess: refresh })
+export const useSaveTrialSettings = () => useMutation({ mutationFn: (v: TrialSettings) => api<{ settings: TrialSettings }>('/platform/trials/settings', { method: 'PUT', json: v }), onSuccess: refresh })

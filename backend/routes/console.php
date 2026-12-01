@@ -204,3 +204,9 @@ Artisan::command('agents:sweep', function () {
     $this->info("agents {$n}");
 })->purpose('Expire queued PC agent commands and alert HR about offline computers');
 Schedule::command('agents:sweep')->everyFiveMinutes();
+
+// الحسابات التجريبية للشركات: تذكير قبل النهاية، ثم إشعار «قراءة فقط»، ثم القفل — كل حدث مرة واحدة
+Artisan::command('trials:sweep', function () {
+    $this->info('Trial notices sent: '.app(\App\Services\Platform\Trials::class)->sweep().'.');
+})->purpose('Remind and notify trial companies');
+Schedule::command('trials:sweep')->hourly();

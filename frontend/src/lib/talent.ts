@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { api } from './api'
+import { getPrefs } from './store'
 import { queryClient, setMe, type SessionUser } from './session'
 import type { Bi } from './types'
 
@@ -87,9 +88,11 @@ export const usePremiumRequest = () => useMutation({
 })
 export const usePremiumReceipt = () => useMutation({ mutationFn: (v: { id: number; receipt: File }) => { const b = new FormData(); b.append('receipt', v.receipt); return api<TalentPage>(`/me/talent/premium/${v.id}/receipt`, { method: 'POST', body: b }) }, onSuccess: set })
 export const usePremiumCancel = () => useMutation({ mutationFn: (id: number) => api<TalentPage>(`/me/talent/premium/${id}/cancel`, { json: {} }), onSuccess: set })
+/** «تصدير بياناتي»: ملف Excel بورقة لكل قسم من الملف المهني */
 export async function exportTalent() {
-  const r = await fetch('/api/me/talent/export', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-  const blob = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'uhr-talent-profile.json'; a.click(); URL.revokeObjectURL(a.href)
+  const r = await fetch('/api/me/talent/export', { credentials: 'same-origin', headers: { Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Accept-Language': getPrefs().lang } })
+  if (!r.ok) throw new Error(String(r.status))
+  const blob = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'UHR-my-profile.xlsx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
 // لوحة المنصة

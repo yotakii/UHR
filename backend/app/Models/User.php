@@ -102,7 +102,7 @@ class User extends Authenticatable
             'avatar' => $this->avatar_file_id, 'prefs' => ['locale' => $this->locale, 'theme' => $this->theme],
             'password_policy' => \App\Support\PasswordPolicy::client($this->company_id),
             'employee' => $e ? ['code' => $e->code, 'title' => ['ar' => $e->title_ar, 'en' => $e->title_en], 'dept' => ['ar' => $e->department->name_ar, 'en' => $e->department->name_en], 'gender' => $e->gender] : null,
-            'company' => $this->company ? $this->company->card() + ['plan' => $this->company->plan] : null,
+            'company' => $this->company ? $this->company->card() + ['plan' => $this->company->plan, 'trial' => $this->company->trialInfo()] : null,
             // صلاحيات الوحدات للواجهة (الإخفاء فقط — الخادم يتحقق في كل endpoint)
             'perms' => (object) \App\Support\Perm::for($this),
         ];

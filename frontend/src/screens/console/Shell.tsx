@@ -6,6 +6,7 @@ import { can, useLogout, type SessionUser } from '../../lib/session'
 import { useMarkNoticesRead, useNotices, useSearch } from '../../lib/console'
 import { Logo, LangToggle, ThemeToggle } from '../../ui/brand'
 import { VaultButton, VaultDialog } from '../../ui/vault'
+import { TrialBanner } from '../../ui/trial'
 import { AssistantButton, AssistantPanel } from '../assistant/Assistant'
 
 /**
@@ -75,6 +76,7 @@ export function Shell({ items, user, org, sub, children, linkOf, search }: { ite
           {linkOf && <BellMenu open={bell} setOpen={v => { setBell(v); setMenu(false) }} linkOf={linkOf} />}
         </div>
       </header>
+      <TrialBanner user={user} />
       <main id="main-scroll" className="flex-1 overflow-y-auto p-4 md:p-6" onClick={() => { setMenu(false); setBell(false) }}>{children}</main>
     </div>
     {palette && <Palette items={items} search={search} onClose={() => setPalette(false)} />}

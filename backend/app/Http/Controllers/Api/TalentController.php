@@ -98,11 +98,12 @@ class TalentController extends Controller
         return $this->show($request);
     }
 
-    public function export(Request $request): JsonResponse
+    /** «تصدير بياناتي»: ملف Excel مقروء (ورقة لكل قسم) — لا ملف بيانات تقني */
+    public function export(Request $request): \Symfony\Component\HttpFoundation\BinaryFileResponse
     {
         $p = $this->mine($request);
         Audit::record('talent.exported', $p);
-        return response()->json(Passport::export($p))->header('Content-Disposition', 'attachment; filename="uhr-talent-profile.json"');
+        return response()->download(\App\Services\Talent\ProfileExport::file($p), 'UHR-my-profile.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])->deleteFileAfterSend();
     }
 
     public function destroy(Request $request): JsonResponse

@@ -355,7 +355,9 @@ class Settings
         'backup' => ['enabled' => true, 'time' => '02:30', 'keep' => 14],
         // البريد الصادر (11e): خادم SMTP للمنصة كلها — host فارغ = إعداد الخادم (MAIL_* في البيئة). password مشفّر. log_days = مدة حفظ سجل البريد
         // بوابة لكل شركة (86): base_domain فارغ = لا عناوين فرعية؛ وإلا {slug}.base_domain يفتح بوابة الشركة
-        'portal_hosts' => ['base_domain' => '', 'redirect_employees' => true],   // الموظف الداخل من البوابة العامة يُنقل لعنوان بوابة شركته
+        'portal_hosts' => ['base_domain' => '', 'redirect_employees' => true],
+        // الحسابات التجريبية للشركات: مدة التجربة، ثم «قراءة فقط» لمهلة، ثم قفل (البيانات تبقى). remind_days = تذكير قبل النهاية بعدد أيام
+        'trial' => ['days' => 14, 'read_only_days' => 7, 'remind_days' => [3, 1], 'sample' => true, 'max_extend_days' => 60, 'contact_ar' => 'للاستمرار تواصل مع فريق UHR.', 'contact_en' => 'To continue, contact the UHR team.', 'contact_email' => '', 'contact_phone' => ''],   // الموظف الداخل من البوابة العامة يُنقل لعنوان بوابة شركته
         // إشعارات تطبيق الجوال (Firebase): مفتاح حساب الخدمة JSON مشفّراً؛ فارغ = بلا إشعارات خارج التطبيق
         'push' => ['enabled' => true, 'credentials' => ''],
         // UHR TALENT (29a): «جواز الموهبة» + «الظهور المميّز» بدفع يدوي. الباقات بمبلغ 0 أو بلا حساب بنكي = الاشتراك غير متاح بعد
