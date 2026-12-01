@@ -30,17 +30,20 @@ class TrialController extends Controller
             'name_ar' => ['required', 'string', 'max:150'], 'name_en' => ['required', 'string', 'max:150'],
             'slug' => ['required', 'string', 'min:3', 'max:40', 'regex:/^[a-z][a-z0-9-]*$/', Rule::unique('companies', 'slug')],
             'admin_email' => ['required', 'email', 'unique:users,email'], 'days' => ['nullable', 'integer', 'min:1', 'max:120'], 'sample' => ['boolean'],
+            'accounts' => ['boolean'], 'accounts_password' => ['required_if_accepted:accounts', 'nullable', 'string', 'min:8', 'max:100'],
             'contact' => ['nullable', 'string', 'max:150'], 'phone' => ['nullable', 'string', 'max:40'], 'note' => ['nullable', 'string', 'max:1000'],
         ], [
             'required' => L::t('هذا الحقل مطلوب', 'This field is required'),
             'slug.regex' => L::t('أحرف إنكليزية صغيرة وأرقام وشرطة، ويبدأ بحرف', 'Lowercase letters, digits and dashes, starting with a letter'),
             'slug.unique' => L::t('هذا الاسم مستخدم — جرّب اسماً آخر', 'This name is taken — try another'), 'slug.min' => L::t('3 أحرف على الأقل', 'At least 3 characters'),
             'admin_email.unique' => L::t('هذا البريد مستخدم لحساب آخر.', 'This email is already used by another account.'), 'admin_email.email' => L::t('صيغة البريد غير صحيحة.', 'Invalid email format.'),
+            'accounts_password.required_if_accepted' => L::t('اختر كلمة مرور لحسابات العرض.', 'Choose a password for the demo accounts.'),
+            'accounts_password.min' => L::t('8 أحرف على الأقل.', 'At least 8 characters.'),
             'days.min' => L::t('يوم واحد على الأقل.', 'At least one day.'), 'days.max' => L::t('120 يوماً على الأكثر.', 'At most 120 days.'),
         ]);
         $d['admin_email'] = strtolower(trim($d['admin_email']));
-        [$c, $link] = $this->trials->create($d, $request->user());
-        return response()->json(['data' => $this->trials->row($c), 'admin' => ['email' => $d['admin_email'], 'link' => $link]], 201);
+        [$c, $link, $accounts] = $this->trials->create($d, $request->user());
+        return response()->json(['data' => $this->trials->row($c), 'admin' => ['email' => $d['admin_email'], 'link' => $link], 'accounts' => $accounts], 201);
     }
 
     public function action(Request $request, int $id, string $action): JsonResponse

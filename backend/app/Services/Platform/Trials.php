@@ -25,7 +25,7 @@ class Trials
 {
     public static function cfg(): array { return Settings::platformMerged('trial'); }
 
-    /** @return array{0: Company, 1: ?string} */
+    /** @return array{0: Company, 1: ?string, 2: array} */
     public function create(array $d, User $by): array
     {
         $cfg = self::cfg();
@@ -39,8 +39,10 @@ class Trials
         // التجربة تبدأ فوراً: لا بوابة تأسيس لدليل الترميز (تُفعَّل من الإعدادات عند الحاجة)
         Tenant::run($company, fn () => Settings::put('codes', [...Settings::get('codes'), 'gate' => false]));
         if ($sample) app(TrialSample::class)->fill($company);
-        Audit::record('platform.trial_created', $company, null, ['slug' => $company->slug, 'days' => $days, 'sample' => $sample, 'admin' => $d['admin_email']]);
-        return [$company->refresh(), $link];
+        // حسابات جاهزة لكل دور (تحتاج البيانات التجريبية لأنها مربوطة بموظفيها)
+        $accounts = $sample && ! empty($d['accounts']) ? app(TrialSample::class)->accounts($company, $d['accounts_password']) : [];
+        Audit::record('platform.trial_created', $company, null, ['slug' => $company->slug, 'days' => $days, 'sample' => $sample, 'admin' => $d['admin_email'], 'accounts' => count($accounts)]);
+        return [$company->refresh(), $link, $accounts];
     }
 
     public function extend(Company $c, int $days, string $reason): Company

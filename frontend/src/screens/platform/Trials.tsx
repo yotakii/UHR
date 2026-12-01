@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Plus, Settings2, CalendarPlus, BadgeCheck, Lock, Send, Users, Activity, Database, Phone, UserRound } from 'lucide-react'
+import { Plus, Settings2, CalendarPlus, BadgeCheck, Lock, Send, Users, Activity, Database, Phone, UserRound, Copy, KeyRound } from 'lucide-react'
 import { useL, useLang, fmtDate, fmtDateTime } from '../../lib/store'
 import { ApiError } from '../../lib/api'
 import { useTrials, useCreateTrial, useTrialAction, useSaveTrialSettings, type TrialRow, type TrialSettings, type TrialStatus } from '../../lib/platform'
@@ -18,6 +18,7 @@ export function Trials() {
   const [creating, setCreating] = useState(false)
   const [settings, setSettings] = useState(false)
   const [link, setLink] = useState<{ email: string; link: string } | null>(null)
+  const [demo, setDemo] = useState<DemoAccounts | null>(null)
   const c = data?.counts ?? {}
   return <div className="max-w-[1200px] mx-auto space-y-4">
     <PageHead title={L('الحسابات التجريبية', 'Trial accounts')}
@@ -32,9 +33,10 @@ export function Trials() {
     {data?.data.length === 0 && <Panel><Empty title={L('لا حسابات تجريبية هنا', 'No trial accounts here')} action={!tab && <Btn kind="primary" onClick={() => setCreating(true)}><Plus size={16} />{L('حساب تجريبي جديد', 'New trial account')}</Btn>}>
       {L('الحساب التجريبي = شركة كاملة على المنصة مع مدة تجربة، يصل لمديرها رابط تفعيل.', 'A trial account is a full company on the platform with a trial period; its admin gets an activation link.')}</Empty></Panel>}
     <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(340px,1fr))]">{data?.data.map(t => <TrialCard key={t.id} t={t} onLink={setLink} />)}</div>
-    <CreateTrial open={creating} onClose={() => setCreating(false)} defaults={data?.settings} onCreated={setLink} />
+    <CreateTrial open={creating} onClose={() => setCreating(false)} defaults={data?.settings} onCreated={setLink} onAccounts={setDemo} />
     {data && <SettingsModal open={settings} onClose={() => setSettings(false)} s={data.settings} />}
-    {link && <InviteLinkModal email={link.email} link={link.link} onClose={() => setLink(null)} />}
+    {link && !demo && <InviteLinkModal email={link.email} link={link.link} onClose={() => setLink(null)} />}
+    {demo && <AccountsModal d={demo} onClose={() => { setDemo(null); setLink(null) }} />}
   </div>
 }
 
@@ -117,15 +119,17 @@ function ExtendModal({ open, onClose, t }: { open: boolean; onClose: () => void;
   </Modal>
 }
 
-function CreateTrial({ open, onClose, defaults, onCreated }: { open: boolean; onClose: () => void; defaults?: TrialSettings; onCreated: (v: { email: string; link: string }) => void }) {
+type DemoAccounts = { company: string; password: string; admin: { email: string; link: string | null }; accounts: { email: string; ar: string; en: string }[] }
+
+function CreateTrial({ open, onClose, defaults, onCreated, onAccounts }: { open: boolean; onClose: () => void; defaults?: TrialSettings; onCreated: (v: { email: string; link: string }) => void; onAccounts: (v: DemoAccounts) => void }) {
   const L = useL()
   const create = useCreateTrial()
-  const blank = { name_ar: '', name_en: '', slug: '', admin_email: '', days: String(defaults?.days ?? 14), sample: defaults?.sample ?? true, contact: '', phone: '', note: '' }
+  const blank = { name_ar: '', name_en: '', slug: '', admin_email: '', days: String(defaults?.days ?? 14), sample: defaults?.sample ?? true, accounts: false, accounts_password: '', contact: '', phone: '', note: '' }
   const [v, setV] = useState(blank)
   useEffect(() => { if (open) { setV(blank); create.reset() } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const e = create.error instanceof ApiError ? create.error : null
   const set = <K extends keyof typeof v>(k: K, x: (typeof v)[K]) => setV(s => ({ ...s, [k]: x }))
-  const submit = () => create.mutate({ ...v, days: Number(v.days) }, { onSuccess: r => { onClose(); if (r.admin.link) onCreated({ email: r.admin.email, link: r.admin.link }); toast(L('أُنشئ الحساب التجريبي', 'Trial account created')) } })
+  const submit = () => create.mutate({ ...v, days: Number(v.days) }, { onSuccess: r => { onClose(); if (r.admin.link) onCreated({ email: r.admin.email, link: r.admin.link }); if (r.accounts?.length) onAccounts({ company: v.name_ar, password: v.accounts_password, admin: r.admin, accounts: r.accounts }); toast(L('أُنشئ الحساب التجريبي', 'Trial account created')) } })
   return <Modal open={open} onClose={onClose} width={680} title={L('حساب تجريبي جديد', 'New trial account')}
     footer={<><Btn onClick={onClose}>{L('إلغاء', 'Cancel')}</Btn><Btn kind="primary" onClick={submit} disabled={create.isPending}>{create.isPending ? L('جارٍ الإنشاء…', 'Creating…') : L('إنشاء الحساب', 'Create account')}</Btn></>}>
     <div className="grid sm:grid-cols-2 gap-4">
@@ -141,7 +145,29 @@ function CreateTrial({ open, onClose, defaults, onCreated }: { open: boolean; on
         <input type="checkbox" className="mt-1 accent-[var(--primary)]" checked={v.sample} onChange={x => set('sample', x.target.checked)} />
         <span><b>{L('تعبئة ببيانات تجريبية', 'Fill with sample data')}</b><span className="block text-[12.5px] text-ink-3 mt-0.5">{L('أقسام و14 موظفاً بهيكل إداري، حضور آخر أسبوعين، 3 شواغر و8 متقدمين، وعُهد — لتجربة الشاشات فوراً. تظهر داخل هذه الشركة فقط، ويمكن حذفها أو تعديلها من داخلها.', 'Departments, 14 employees with a reporting line, two weeks of attendance, 3 openings with 8 applicants, and assets — to try the screens at once. Visible only inside this company; it can edit or remove them.')}</span></span>
       </label>
+      {v.sample && <label className="sm:col-span-2 flex gap-3 rounded-xl border border-line p-4 bg-canvas/40 text-[14px]">
+        <input type="checkbox" className="mt-1 accent-[var(--primary)]" checked={v.accounts} onChange={x => set('accounts', x.target.checked)} />
+        <span className="flex-1"><b>{L('حسابات لكل الأدوار', 'Accounts for every role')}</b><span className="block text-[12.5px] text-ink-3 mt-0.5">{L('حسابات جاهزة للعرض على الموظفين التجريبيين: مدير النظام، المدير العام، مديرة الموارد البشرية، موظفة موارد بشرية، المدير المالي، مدير قسم، موظفة، ومتقدّم لوظيفة — كلها بكلمة مرور واحدة تختارها هنا، وتعمل فوراً دون رابط تفعيل. مناسبة لعروض التسويق والمبيعات.', 'Ready demo accounts on the sample employees: system admin, general manager, HR director, HR officer, finance manager, department manager, employee and a job applicant — all with one password you choose here, working at once without an activation link. Suited to marketing and sales demos.')}</span>
+          {v.accounts && <span className="block mt-3"><Field label={L('كلمة مرور حسابات العرض', 'Demo accounts password')} req error={e?.field('accounts_password')} hint={L('8 أحرف على الأقل', 'At least 8 characters')}><input className="field ltr text-start" value={v.accounts_password} onChange={x => set('accounts_password', x.target.value)} onClick={x => x.preventDefault()} /></Field></span>}
+        </span>
+      </label>}
     </div>
+  </Modal>
+}
+
+/** قائمة حسابات العرض بعد الإنشاء: البريد والصفة، مع نسخ الكل */
+function AccountsModal({ d, onClose }: { d: DemoAccounts; onClose: () => void }) {
+  const L = useL()
+  const text = [d.company, ...d.accounts.map(a => `${a.ar}: ${a.email}`), `${L('كلمة المرور', 'Password')}: ${d.password}`].join('\n')
+  const copy = () => navigator.clipboard?.writeText(text).then(() => toast(L('نُسخت القائمة', 'List copied')))
+  return <Modal open onClose={onClose} width={620} title={L('حسابات العرض جاهزة', 'Demo accounts ready')}
+    footer={<><Btn onClick={copy}><Copy size={16} />{L('نسخ القائمة', 'Copy list')}</Btn><Btn kind="primary" onClick={onClose}>{L('تم', 'Done')}</Btn></>}>
+    <p className="text-[13.5px] text-ink-2 mb-3">{L('ادخل بأي حساب من صفحة الدخول بكلمة المرور التي اخترتها. البريد للعرض فقط ولا يستقبل رسائل.', 'Sign in with any account from the sign-in page using the password you chose. These addresses are for demos only and receive no mail.')}</p>
+    <div className="rounded-xl border border-line divide-y divide-line">
+      {d.accounts.map(a => <div key={a.email} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[13.5px]"><b>{L(a.ar, a.en)}</b><span className="ltr text-ink-2">{a.email}</span></div>)}
+    </div>
+    <div className="mt-3 flex items-center gap-2 text-[13.5px]"><KeyRound size={16} className="text-ink-3" />{L('كلمة المرور', 'Password')}: <b className="ltr">{d.password}</b></div>
+    {d.admin.link && <p className="mt-3 text-[12.5px] text-ink-3">{L('ووصل رابط تفعيل منفصل لبريد مدير الشركة', 'A separate activation link was sent to the company admin email')} <span className="ltr">{d.admin.email}</span>.</p>}
   </Modal>
 }
 

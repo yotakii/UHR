@@ -125,4 +125,33 @@ class TrialTest extends TestCase
         $this->getJson('/api/platform/trials')->assertForbidden();
         $this->assertNull($this->getJson('/api/auth/me')->json('user.company.trial'));
     }
+
+    public function test_demo_accounts_for_every_role(): void
+    {
+        Notification::fake();
+        $this->asPlatform();
+        $this->postJson('/api/platform/trials', ['name_ar' => 'شركة العرض', 'name_en' => 'Demo Co', 'slug' => 'demo', 'admin_email' => 'sales@demo.sy', 'accounts' => true])
+            ->assertStatus(422)->assertJsonValidationErrors(['accounts_password']);
+        $res = $this->postJson('/api/platform/trials', ['name_ar' => 'شركة العرض', 'name_en' => 'Demo Co', 'slug' => 'demo', 'admin_email' => 'sales@demo.sy', 'accounts' => true, 'accounts_password' => 'Demo-2026'])->assertCreated();
+        $emails = array_column($res->json('accounts'), 'email');
+        $this->assertSame(['admin@demo.demo', 'sami.ahmad@demo.demo', 'layla.haddad@demo.demo', 'rana.youssef@demo.demo', 'karim.nasr@demo.demo', 'majed.salloum@demo.demo', 'dima.khalil@demo.demo', 'applicant3@demo.demo'], $emails);
+        $c = Company::where('slug', 'demo')->firstOrFail();
+        $this->signOut();
+        // كل حساب يدخل فوراً بكلمة المرور المختارة وبأدواره
+        $this->postJson('/api/auth/login', ['email' => 'layla.haddad@demo.demo', 'password' => 'Demo-2026'])->assertOk();
+        $me = $this->getJson('/api/auth/me')->assertOk();
+        $this->assertSame($c->slug, $me->json('user.company.slug'));
+        $this->assertContains('hr_director', $me->json('user.roles'));
+        $this->getJson('/api/hr/employees')->assertOk()->assertJsonCount(14, 'data');
+        $this->signOut();
+        $this->postJson('/api/auth/login', ['email' => 'dima.khalil@demo.demo', 'password' => 'Demo-2026'])->assertOk();
+        $this->assertSame('employee', $this->getJson('/api/auth/me')->json('user.portal'));
+        $this->signOut();
+        $this->postJson('/api/auth/login', ['email' => 'applicant3@demo.demo', 'password' => 'Demo-2026'])->assertOk();
+        $this->getJson('/api/me/applications')->assertOk()->assertJsonCount(1, 'data');
+        // بلا بيانات تجريبية لا تُنشأ حسابات
+        $this->signOut(); $this->asPlatform();
+        $this->postJson('/api/platform/trials', ['name_ar' => 'ب', 'name_en' => 'B Co', 'slug' => 'b-co', 'admin_email' => 'b@b.sy', 'sample' => false, 'accounts' => true, 'accounts_password' => 'Demo-2026'])
+            ->assertCreated()->assertJsonCount(0, 'accounts');
+    }
 }

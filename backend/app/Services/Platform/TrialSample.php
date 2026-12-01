@@ -64,6 +64,52 @@ class TrialSample
         }));
     }
 
+    /** حسابات العرض: البريد المحلي للموظف التجريبي (الاسم الإنكليزي) ← الأدوار، والوصف للمنصة */
+    public const ACCOUNTS = [
+        ['admin', null, ['admin'], 'مدير النظام', 'System admin'],
+        ['sami.ahmad', 'Sami Al-Ahmad', ['employee', 'manager', 'ceo'], 'المدير العام', 'General manager'],
+        ['layla.haddad', 'Layla Haddad', ['employee', 'manager', 'hr_director'], 'مديرة الموارد البشرية', 'HR director'],
+        ['rana.youssef', 'Rana Youssef', ['employee', 'hr_officer'], 'موظفة موارد بشرية', 'HR officer'],
+        ['karim.nasr', 'Karim Nasr', ['employee', 'manager', 'finance'], 'المدير المالي', 'Finance manager'],
+        ['majed.salloum', 'Majed Salloum', ['employee', 'manager'], 'مدير قسم (المبيعات)', 'Department manager (Sales)'],
+        ['dima.khalil', 'Dima Khalil', ['employee'], 'موظفة', 'Employee'],
+        ['applicant3', null, ['candidate'], 'متقدّم لوظيفة', 'Job applicant'],
+    ];
+
+    /**
+     * حسابات جاهزة لكل دور بكلمة مرور واحدة يختارها مدير المنصة (لعروض التسويق والمبيعات).
+     * تُفعَّل مباشرة دون رابط تفعيل لأن بريد .demo لا يستقبل رسائل.
+     * @return array<int, array{email: string, ar: string, en: string}>
+     */
+    public function accounts(Company $company, string $password): array
+    {
+        $hash = \Illuminate\Support\Facades\Hash::make($password);
+        $roles = \App\Models\Role::pluck('id', 'key');
+        $out = [];
+        Audit::mute(function () use ($company, $hash, $roles, &$out) { Tenant::run($company, function () use ($company, $hash, $roles, &$out) {
+            foreach (self::ACCOUNTS as [$local, $en, $keys, $ar, $label]) {
+                $email = $local.'@'.$company->slug.'.demo';
+                $base = ['password' => $hash, 'must_change_password' => false, 'active' => true, 'activated_at' => now()];
+                if ($local === 'applicant3') {
+                    // المتقدّم: حساب على مستوى المنصة (بلا شركة) مربوط بطلبه داخل الشركة
+                    $cand = Candidate::where('email', $email)->first();
+                    if (! $cand) continue;
+                    $u = \App\Models\User::create($base + ['email' => $email, 'name' => $cand->name, 'name_en' => $cand->name_en, 'company_id' => null]);
+                    $cand->update(['user_id' => $u->id, 'consent_at' => $cand->created_at]);
+                } elseif ($en) {
+                    $e = Employee::where('email', $email)->first();
+                    if (! $e) continue;
+                    $u = \App\Models\User::create($base + ['email' => $email, 'name' => $e->name, 'name_en' => $e->name_en, 'company_id' => $company->id, 'employee_id' => $e->id]);
+                } else {
+                    $u = \App\Models\User::create($base + ['email' => $email, 'name' => 'مدير النظام', 'name_en' => 'System admin', 'company_id' => $company->id]);
+                }
+                $u->roles()->sync(collect($keys)->map(fn ($k) => $roles[$k] ?? null)->filter()->all());
+                $out[] = ['email' => $email, 'ar' => $ar, 'en' => $label];
+            }
+        }); });
+        return $out;
+    }
+
     /** @return Employee[] */
     private function employees(Company $company, array $depts, ?int $loc): array
     {
