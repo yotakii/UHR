@@ -25,11 +25,20 @@ class CompanyDefaults
         Tenant::run($company, fn () => self::fill($company));
     }
 
+    /** بادئة رمز النماذج من أول كلمة لاتينية في اسم الشركة: «Atmata Group» → Atmata-HR-01 */
+    public static function formPrefix(Company $company): string
+    {
+        $word = preg_replace('/[^A-Za-z0-9]/', '', explode(' ', trim((string) $company->name_en))[0] ?? '');
+        return ($word !== '' ? ucfirst($word) : 'HR').'-HR-01';
+    }
+
     private static function fill(Company $company): void
     {
         foreach (Settings::DEFAULTS as $key => $value) if (! Setting::where('company_id', $company->id)->where('key', $key)->exists()) Settings::put($key, $value);
         Settings::put('company', [...Settings::DEFAULTS['company'], 'name_ar' => $company->name_ar, 'name_en' => $company->name_en,
-            'short_ar' => $company->short_ar ?: $company->name_ar, 'short_en' => $company->short_en ?: $company->name_en, 'brand_latin' => $company->brand_latin ?: mb_strtoupper($company->name_en)]);
+            'short_ar' => $company->short_ar ?: $company->name_ar, 'short_en' => $company->short_en ?: $company->name_en, 'brand_latin' => $company->brand_latin ?: mb_strtoupper($company->name_en),
+            // قيم الفرادة الافتراضية لا تخص شركة جديدة: بلا نطاق ولا رابط توظيف، وبادئة النماذج من اسمها
+            ...($company->slug === 'uniqueness' ? [] : ['domain' => '', 'careers_url' => '', 'form_prefix' => self::formPrefix($company)])]);
         \App\Support\Forms::seed();
         foreach (Settings::POLICY_DEFAULTS as $key => $value) Policy::firstOrCreate(['key' => $key, 'effective_from' => '2020-01-01'], ['value' => $value]);
 
