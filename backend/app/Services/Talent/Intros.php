@@ -45,6 +45,11 @@ class Intros
             'start_on' => ['nullable', 'date', 'after_or_equal:today'], 'message' => ['required', 'string', 'min:20', 'max:2000'],
         ], ['salary_min.required' => L::t('نطاق الراتب إلزامي في طلب التعارف.', 'A salary range is required.'), 'salary_max.gte' => L::t('الحد الأعلى أقل من الأدنى.', 'The maximum is below the minimum.'),
             'message.min' => L::t('اكتب رسالة واضحة عن الدور (20 حرفاً على الأقل).', 'Write a clear message about the role (at least 20 characters).')])->validate();
+        // لا وسائل تواصل قبل القبول: الهوية وبيانات التواصل تنكشف للجهة عبر المنصة عند القبول فقط (حماية رسم التوظيف)
+        if ($cfg['block_contacts'] && ($kinds = \App\Support\ContactGuard::find($d['message']))) {
+            Audit::record('talent.contact_blocked', null, null, ['where' => 'intro_message', 'kinds' => $kinds, 'profile' => (int) $d['profile_id']]);
+            \App\Support\ContactGuard::check($d['message'], 'message', 'employer');
+        }
         $ratio = (float) $cfg['salary_ratio'];
         if ($ratio > 0 && $d['salary_max'] > $d['salary_min'] * $ratio) throw ApiException::field('salary_max', L::t("نطاق الراتب واسع جداً: الحد الأعلى لا يتجاوز {$ratio}× الحد الأدنى.", "The range is too wide: the maximum may not exceed {$ratio}× the minimum."), 'salary_range');
         $p = Discovery::visible()->find($d['profile_id']);
@@ -134,6 +139,7 @@ class Intros
     public function decline(TalentProfile $p, TalentIntro $i, array $in): TalentIntro
     {
         $d = Validator::make($in, ['code' => ['required', Rule::in(array_keys(self::DECLINE))], 'note' => ['required_if:code,other', 'nullable', 'string', 'max:500']])->validate();
+        Passport::guard($d['note'] ?? null, 'note');   // ملاحظة الاعتذار تصل للجهة
         $this->open($i);
         $i->update(['status' => 'declined', 'decline_code' => $d['code'], 'decline_note' => trim((string) ($d['note'] ?? '')) ?: null, 'responded_at' => now()]);
         self::ledger($i, 'declined', $p->user_id, ['code' => $d['code']]);
@@ -223,7 +229,7 @@ class Intros
         $years = intdiv(array_sum(array_map(fn ($e) => $e['type'] === 'work' ? Discovery::months($e) : 0, $p->experience ?? [])), 12);
         return ['job_opening_id' => $job->id, 'stage' => 'screening', 'stage_at' => now()->toDateString(), 'user_id' => $p->user_id,
             'name' => $p->name, 'name_en' => $p->name_en, 'gender' => $gender, 'email' => $p->user->email, 'mobile' => $p->phone, 'linkedin' => $p->linkedin,
-            'education' => $edu->map(fn ($e) => ['phase' => MatchScore::DEGREES[$map[$e['degree']] ?? 1]['ar'], 'institute' => $e['institution'], 'major' => $e['major'], 'year' => (string) ($e['year'] ?? ''), 'grade' => (string) ($e['grade'] ?? '')])->all(),
+            'education' => $edu->map(fn ($e) => ['phase' => MatchScore::DEGREES[$map[$e['degree']] ?? 1]['ar'], 'institute' => $e['institution'], 'major' => $e['major'], 'year' => (string) ($e['year'] ?? ''), 'grade' => Passport::gradeText($e['grade'] ?? null)])->all(),
             'experience' => array_map(fn ($e) => ['company' => $e['org'], 'position' => $e['role'], 'from' => substr((string) ($e['from'] ?? ''), 0, 4), 'to' => $e['current'] ? '' : substr((string) ($e['to'] ?? ''), 0, 4), 'tasks' => (string) ($e['description'] ?? ''), 'reason' => ''], $p->experience ?? []),
             'refs' => [], 'english' => $en ? ['native' => 'excellent', 'fluent' => 'excellent', 'good' => 'good', 'basic' => 'fair'][$en['level']] : 'weak', 'arabic' => 'native',
             'shifts' => false, 'travel' => false, 'public_sector' => false, 'conviction' => false,

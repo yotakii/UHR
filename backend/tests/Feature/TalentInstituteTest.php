@@ -29,6 +29,7 @@ class TalentInstituteTest extends TestCase
         $this->seed(TestDataSeeder::class);
         Storage::fake('local');
         Notification::fake();
+        \App\Support\Settings::putPlatform('talent', ['verify' => ['required' => false]]);   // تأكيد البريد له اختباره الخاص (TalentNotesTest)
     }
 
     protected function tearDown(): void { Carbon::setTestNow(); parent::tearDown(); }
@@ -44,7 +45,7 @@ class TalentInstituteTest extends TestCase
     {
         $this->postJson('/api/auth/logout');
         $this->post('/api/public/talent/employers', ['type' => 'institution', 'inst_kind' => 'institute_public', 'name_ar' => 'المعهد التقاني للفندقة '.$slug, 'governorate' => 'DAM',
-            'cr_no' => 'MIN-'.$slug, 'contact_name' => 'سامية علي', 'email' => $email, 'phone' => '+963 11 333 4444', 'agree' => true], ['Accept' => 'application/json'])->assertCreated();
+            'cr_no' => 'MIN-'.$slug, 'contact_name' => 'سامية علي', 'email' => $email, 'phone' => '+963 11 333 4444', 'agree' => true, 'doc' => UploadedFile::fake()->create('lic.pdf', 100, 'application/pdf')], ['Accept' => 'application/json'])->assertCreated();
         $this->login('platform@atmata.sy');
         $id = $this->getJson('/api/platform/talent/employers')->assertOk()->json('data.0.id');
         $this->postJson("/api/platform/talent/employers/{$id}/approve", ['slug' => $slug, 'name_en' => 'Hotel Institute '.$slug])->assertOk();
@@ -83,7 +84,7 @@ class TalentInstituteTest extends TestCase
         // الخريجة عبر رابط الدعوة: تطلب توثيق مؤهلها برقمها الجامعي
         $this->postJson('/api/auth/logout');
         $this->getJson("/api/public/talent/cohort/{$token}")->assertOk()->assertJsonPath('data.institution_id', $inst->id)->assertJsonPath('data.cohort', 'دفعة 2026 — فندقة');
-        $this->postJson('/api/public/talent/register', ['name' => 'نور الخطيب', 'email' => 'nour@mail.sy', 'password' => 'Talent#2026', 'password_confirmation' => 'Talent#2026', 'agree' => true, 'adult' => true])->assertCreated();
+        $this->postJson('/api/public/talent/register', ['name' => 'نور', 'family_name' => 'الخطيب', 'email' => 'nour@mail.sy', 'password' => 'Talent#2026', 'password_confirmation' => 'Talent#2026', 'agree' => true, 'adult' => true])->assertCreated();
         $this->putJson('/api/me/talent', ['section' => 'education', 'data' => ['education' => [['degree' => 'diploma', 'institution' => 'المعهد التقاني للفندقة', 'major' => 'إدارة فندقية', 'year' => 2026]]]])->assertOk();
         $this->getJson('/api/me/talent/institutions')->assertOk()->assertJsonPath('data.0.id', $inst->id);
         $this->postJson('/api/me/talent/verifications', ['institution_id' => $inst->id, 'index' => 3, 'student_no' => '2021-1'])->assertUnprocessable();

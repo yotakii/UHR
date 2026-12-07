@@ -173,7 +173,10 @@ class Premium
     {
         $d = Validator::make($in, [
             'enabled' => ['required', 'boolean'], 'min_age' => ['required', 'integer', 'between:15,30'], 'publish_min' => ['required', 'integer', 'between:20,100'],
-            'skills' => ['present', 'array', 'max:200'], 'skills.*' => ['string', 'max:60'],
+            'delete_reasons' => ['sometimes', 'array', 'min:2', 'max:12'], 'delete_reasons.*.key' => ['required', 'regex:/^[a-z][a-z0-9_]{1,29}$/', 'distinct'],
+            'delete_reasons.*.ar' => ['required', 'string', 'max:80'], 'delete_reasons.*.en' => ['required', 'string', 'max:80'],
+            'skills' => ['present', 'array', 'max:200'], 'skills.*.ar' => ['required', 'string', 'max:60'], 'skills.*.en' => ['nullable', 'string', 'max:60'],
+            'intro.block_contacts' => ['sometimes', 'boolean'], 'verify.required' => ['sometimes', 'boolean'], 'verify.hours' => ['sometimes', 'integer', 'between:1,336'], 'verify.purge_days' => ['sometimes', 'integer', 'between:1,90'],
             'premium.enabled' => ['required', 'boolean'], 'premium.remind_days' => ['required', 'integer', 'between:0,60'],
             'premium.packages' => ['present', 'array', 'max:8'], 'premium.packages.*.key' => ['required', 'regex:/^[a-z][a-z0-9_]{0,29}$/', 'distinct'],
             'premium.packages.*.ar' => ['required', 'string', 'max:60'], 'premium.packages.*.en' => ['required', 'string', 'max:60'],
@@ -192,17 +195,24 @@ class Premium
             'premium.bank.iban' => ['nullable', 'string', 'max:40'], 'premium.bank.note_ar' => ['nullable', 'string', 'max:500'], 'premium.bank.note_en' => ['nullable', 'string', 'max:500'],
         ])->validate();
         if (array_sum($d['match']) !== 100) throw ApiException::field('match', L::t('مجموع أوزان الملاءمة يجب أن يساوي 100.', 'Match weights must add up to 100.'), 'weights');
+        // «سبب آخر» يبقى دائماً (يُطلب معه توضيح)
+        if (isset($d['delete_reasons']) && ! in_array('other', array_column($d['delete_reasons'], 'key'), true)) throw ApiException::field('delete_reasons', L::t('يجب أن تبقى «سبب آخر» (الرمز other) ضمن الأسباب.', '«Another reason» (key other) must stay in the list.'), 'other_required');
         $before = Passport::cfg();
         $cfg = $before;
+        if (isset($d['delete_reasons'])) $cfg['delete_reasons'] = array_map(fn ($r) => ['key' => $r['key'], 'ar' => trim($r['ar']), 'en' => trim($r['en'])], $d['delete_reasons']);
         $cfg['intro'] = ['expire_days' => (int) $d['intro']['expire_days'], 'remind_hours' => (int) $d['intro']['remind_hours'], 'block_days' => (int) $d['intro']['block_days'],
-            'salary_ratio' => (float) $d['intro']['salary_ratio'], 'daily_views' => (int) $d['intro']['daily_views'], 'daily_intros' => (int) $d['intro']['daily_intros'], 'open_registration' => (bool) $d['intro']['open_registration']];
+            'salary_ratio' => (float) $d['intro']['salary_ratio'], 'daily_views' => (int) $d['intro']['daily_views'], 'daily_intros' => (int) $d['intro']['daily_intros'], 'open_registration' => (bool) $d['intro']['open_registration'],
+            'block_contacts' => (bool) ($d['intro']['block_contacts'] ?? $before['intro']['block_contacts'])];
+        $cfg['verify'] = ['required' => (bool) ($d['verify']['required'] ?? $before['verify']['required']), 'hours' => (int) ($d['verify']['hours'] ?? $before['verify']['hours']),
+            'purge_days' => (int) ($d['verify']['purge_days'] ?? $before['verify']['purge_days'])];
         $cfg['match'] = array_map('intval', $d['match']);
         if (isset($d['reports']['k_min'])) $cfg['reports'] = ['k_min' => (int) $d['reports']['k_min']];
         $c = $d['commission'];
         $cfg['commission'] = ['fee_model' => $c['fee_model'], 'fee_value' => (float) $c['fee_value'], 'cap' => (float) ($c['cap'] ?? 0), 'currency' => $c['currency'],
             'protection_days' => (int) $c['protection_days'], 'guarantee_days' => (int) $c['guarantee_days'], 'payment_days' => (int) $c['payment_days']];
         $cfg['enabled'] = (bool) $d['enabled']; $cfg['min_age'] = (int) $d['min_age']; $cfg['publish_min'] = (int) $d['publish_min'];
-        $cfg['skills'] = array_values(array_unique(array_filter(array_map('trim', $d['skills']))));
+        $seen = []; $cfg['skills'] = [];
+        foreach ($d['skills'] as $sk) { $ar = trim($sk['ar']); $k = mb_strtolower($ar); if ($ar === '' || isset($seen[$k])) continue; $seen[$k] = 1; $cfg['skills'][] = ['ar' => $ar, 'en' => trim((string) ($sk['en'] ?? ''))]; }
         $cfg['premium']['enabled'] = (bool) $d['premium']['enabled']; $cfg['premium']['remind_days'] = (int) $d['premium']['remind_days'];
         $cfg['premium']['packages'] = array_map(fn ($p) => ['key' => $p['key'], 'ar' => trim($p['ar']), 'en' => trim($p['en']), 'days' => (int) $p['days'], 'amount' => (float) $p['amount'], 'currency' => $p['currency']], $d['premium']['packages']);
         $cfg['premium']['bank'] = array_map(fn ($v) => trim((string) $v), array_merge($before['premium']['bank'], array_intersect_key($d['premium']['bank'] ?? [], $before['premium']['bank'])));

@@ -67,6 +67,11 @@ class AuthController extends Controller
             return $invalid();
         }
 
+        // UHR TALENT: حساب لم يؤكد بريده بعد (لا يدخل قبل فتح رابط التأكيد)
+        if ($user->email_verify_hash) {
+            return response()->json(['message' => L::t('لم تؤكد بريدك بعد. افتح رابط التأكيد المرسل إلى بريدك، أو اطلب رابطاً جديداً.', 'You have not confirmed your email yet. Open the confirmation link sent to your inbox, or request a new link.'), 'code' => 'email_unverified', 'email' => $user->email], 422);
+        }
+
         if ($user->blocked()) {
             Audit::record('auth.blocked', $user);
             return response()->json(['message' => L::t('هذا الحساب موقوف. راجع الموارد البشرية.', 'This account is disabled. Please contact HR.'), 'code' => 'blocked'], 403);
@@ -200,7 +205,9 @@ class AuthController extends Controller
         $request->validate(['token' => ['required'], 'email' => ['required', 'email'], 'password' => ['required', 'confirmed', self::passwordRule($cid)]], self::passwordMessages($cid));
         $status = Password::reset($request->only('email', 'password', 'password_confirmation', 'token'), function (User $user, string $password) {
             $user->forceFill(['password' => $password, 'must_change_password' => false, 'failed_logins' => 0, 'locked_until' => null,
-                'activated_at' => $user->activated_at ?? now(), 'invite_hash' => null, 'invite_kind' => null, 'invite_expires_at' => null])->save();
+                'activated_at' => $user->activated_at ?? now(), 'invite_hash' => null, 'invite_kind' => null, 'invite_expires_at' => null,
+                // فتح رابط إعادة التعيين يثبت ملكية البريد
+                'email_verified_at' => $user->email_verified_at ?? now(), 'email_verify_hash' => null, 'email_verify_expires_at' => null])->save();
             Audit::record('auth.password_reset', $user);
             event(new PasswordReset($user));
         });

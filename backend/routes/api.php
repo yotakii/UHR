@@ -92,9 +92,13 @@ Route::prefix('public')->group(function () {
 // UHR TALENT (29a): الصفحة العامة والتسجيل، و«جواز الموهبة» لصاحب الحساب العام مع «الظهور المميّز»
 Route::get('/public/talent', [\App\Http\Controllers\Api\TalentController::class, 'landing']);
 Route::post('/public/talent/register', [\App\Http\Controllers\Api\TalentController::class, 'register'])->middleware('throttle:6,10,talent-register');
+Route::post('/public/talent/verify', [\App\Http\Controllers\Api\TalentController::class, 'verifyEmail'])->middleware('throttle:20,1,talent-verify');
+Route::post('/public/talent/verify/resend', [\App\Http\Controllers\Api\TalentController::class, 'resendVerification'])->middleware('throttle:3,10,talent-verify-resend');
 Route::get('/public/talent/windows', [\App\Http\Controllers\Api\TalentController::class, 'windows'])->middleware('throttle:60,1');
 Route::get('/public/talent/cohort/{token}', [\App\Http\Controllers\Api\TalentController::class, 'cohortInfo'])->where('token', '[A-Za-z0-9]{10,40}')->middleware('throttle:30,1');
 Route::post('/public/talent/employers', [\App\Http\Controllers\Api\TalentController::class, 'employer'])->middleware('throttle:5,10,talent-employer');
+Route::post('/public/talent/employers/track', [\App\Http\Controllers\Api\TalentController::class, 'trackEmployer'])->middleware('throttle:10,1,talent-employer-track');
+Route::post('/public/talent/employers/reply', [\App\Http\Controllers\Api\TalentController::class, 'replyEmployer'])->middleware('throttle:5,10,talent-employer-reply');
 Route::middleware(['auth', 'fresh', 'portal:candidate'])->prefix('me/talent')->controller(\App\Http\Controllers\Api\TalentController::class)->group(function () {
     Route::get('/', 'show');
     Route::post('/start', 'start');
@@ -104,8 +108,10 @@ Route::middleware(['auth', 'fresh', 'portal:candidate'])->prefix('me/talent')->c
     Route::post('/publish', 'publish');
     Route::post('/photo', 'photo')->middleware('throttle:20,1');
     Route::post('/cv', 'cv')->middleware('throttle:20,1');
+    Route::post('/certificates', 'certificate')->middleware('throttle:30,1');
+    Route::post('/translate', 'translate')->middleware('throttle:10,1');
     Route::get('/export', 'export');
-    Route::delete('/', 'destroy')->middleware('throttle:10,1');
+    Route::delete('/', 'destroy')->middleware('throttle:10,1,talent-delete');   // عدّاد خاص: لا يشارك حفظ الأقسام
     Route::post('/premium', 'requestPremium')->middleware('throttle:10,1');
     Route::post('/premium/{id}/receipt', 'attachReceipt')->whereNumber('id')->middleware('throttle:10,1');
     Route::post('/premium/{id}/cancel', 'cancelPremium')->whereNumber('id');
@@ -668,6 +674,8 @@ Route::middleware(['auth', 'fresh', 'portal:platform'])->prefix('platform')->gro
     Route::get('/talent/employers', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'employers']);
     Route::post('/talent/employers/{id}/approve', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'approveEmployer'])->whereNumber('id');
     Route::post('/talent/employers/{id}/reject', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'rejectEmployer'])->whereNumber('id');
+    Route::post('/talent/employers/{id}/review', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'reviewEmployer'])->whereNumber('id');
+    Route::post('/talent/employers/{id}/info', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'infoEmployer'])->whereNumber('id');
     Route::get('/talent/ledger', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'ledger']);
     Route::get('/talent/reports', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'reports']);
     Route::get('/talent/commissions', [\App\Http\Controllers\Api\Platform\TalentAdminController::class, 'commissions']);

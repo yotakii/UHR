@@ -1,6 +1,6 @@
-import re, html
-D='/home/user/UHR/docs/guide/user/'
-parts=[open(D+f'part-{p}.html').read() for p in 'abcde']
+import re, html, os
+D=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))+'/'
+parts=[open(D+f'part-{p}.html',encoding='utf-8').read() for p in 'abcde']
 body='\n'.join(parts)
 # ترقيم الأقسام وفهرس من عناوين h2
 toc=[]; n=[0]
@@ -39,7 +39,7 @@ page=f'''<!doctype html>
 <section class="toc-page"><h2>المحتويات</h2><ol class="toc" style="list-style:none;padding:0">{''.join(toc)}</ol></section>
 {body}
 </body></html>'''
-open(D+'UHR-User-Guide.html','w').write(page)
+open(D+'UHR-User-Guide.html','w',encoding='utf-8').write(page)
 print(len(secs),'sections')
 
 # فهرس معرفة «المساعد» من الدليل نفسه

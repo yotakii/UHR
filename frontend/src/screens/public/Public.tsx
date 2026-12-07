@@ -16,8 +16,8 @@ import { usePortalContext } from '../../lib/public'
 import { CompanyLogo } from './parts'
 import { VolunteerSignup, ExpertSignup, VerifyCertificate } from './ExternalsPublic'
 import { Track } from './Track'
-import { TalentJoin, TalentLanding } from './Talent'
-import { TalentEmployers } from './TalentEmployers'
+import { TalentJoin, TalentLanding, TalentVerify } from './Talent'
+import { TalentEmployers, TalentTrack } from './TalentEmployers'
 
 /** صفحات الزائر: البوابة، فرص العمل، صفحة الشركة، صفحة الشاغر، التقديم، الدخول */
 export const PUBLIC_PAGES = ['', 'jobs', 'c', 'apply', 'applied', 'login', 'forgot', 'reset', 'activate', 'test', 'track', 'volunteer', 'experts', 'verify', 'td-survey', 'td-verify', 'td-approve', 'td-commit', 'handoff', 'talent']
@@ -48,6 +48,8 @@ export function Public() {
         : page === 'forgot' ? <Forgot />
         : page === 'track' ? <Track />
         : page === 'talent' && parts[1] === 'join' ? <TalentJoin />
+        : page === 'talent' && parts[1] === 'verify' ? <TalentVerify token={parts[2] ?? ''} />
+        : page === 'talent' && parts[1] === 'track' ? <TalentTrack />
         : page === 'talent' && parts[1] === 'employers' ? <TalentEmployers />
         : page === 'talent' && parts[1] === 'institutes' ? <TalentEmployers institution />
         : page === 'talent' ? <TalentLanding />

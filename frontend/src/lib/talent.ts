@@ -10,17 +10,33 @@ export type Degree = 'secondary' | 'diploma' | 'bachelor' | 'master' | 'phd' | '
 export type ExpType = 'work' | 'intern' | 'volunteer'
 export type LangLevel = 'basic' | 'good' | 'fluent' | 'native'
 export type Contract = 'full_time' | 'part_time' | 'seasonal' | 'internship' | 'remote'
-export interface Education { degree: Degree; institution: string; major: string; year: number | null; grade: string | null; ongoing: boolean }
-export interface Experience { type: ExpType; org: string; role: string; from: string | null; to: string | null; current: boolean; description: string | null }
-export interface Skill { name: string; level: number }
-export interface Language { lang: string; level: LangLevel }
-export interface Course { title: string; org: string | null; year: number | null }
-export interface Project { title: string; description: string | null; link: string | null }
+// الحقول *_en اختيارية: تُستعمل في السيرة الإنكليزية وبطاقة الجهة الإنكليزية، وإن غابت يظهر النص العربي
+export interface Education { degree: Degree; institution: string; institution_en?: string | null; major: string; major_en?: string | null; year: number | null; grade: string | null; ongoing: boolean }
+export interface Experience { type: ExpType; org: string; org_en?: string | null; role: string; role_en?: string | null; from: string | null; to: string | null; current: boolean; description: string | null; description_en?: string | null; cert_file_id?: number | null; cert_name?: string | null }
+export interface Skill { name: string; name_en?: string | null; level: number }
+export interface Language { code?: string | null; lang: string; lang_en?: string | null; level: LangLevel }
+export interface Course { title: string; title_en?: string | null; org: string | null; year: number | null; cert_file_id?: number | null; cert_name?: string | null }
+export interface Project { title: string; title_en?: string | null; description: string | null; description_en?: string | null; link: string | null }
+/** بند من نسبة الاكتمال: النقاط المحتسبة من أصل الحد، وما ينقص، والخطوة التي يُكمل منها */
+export interface CompletenessPart { key: string; step: number; label: Bi; points: number; max: number; done: boolean; hint: Bi | null; missing: Bi[] }
+export interface LangOpt { code: string; ar: string; en: string }
+/** نص العنصر بلغة العرض: الإنكليزية إن وُجدت، وإلا الأصل */
+export const tx = <T extends object>(x: T, k: keyof T & string, lang: 'ar' | 'en'): string => {
+  const o = x as Record<string, unknown>
+  return String((lang === 'en' && o[`${k}_en`]) || o[k] || '')
+}
+export const langName = (l: Language, lang: 'ar' | 'en', opts?: LangOpt[]): string => {
+  // لغة بلا رمز (نص حر قديم): تُطابق بالاسم العربي أو الإنكليزي
+  const o = l.code ? opts?.find(x => x.code === l.code) : opts?.find(x => x.ar === l.lang?.trim() || x.en.toLowerCase() === l.lang?.trim().toLowerCase())
+  return o ? o[lang] : lang === 'en' && l.lang_en ? l.lang_en : l.lang
+}
+export const skillName = (s: Skill, lang: 'ar' | 'en') => lang === 'en' ? s.name_en || s.name : s.name
 export interface Preferences { roles: string[]; governorates: string[]; relocate: boolean; contracts: Contract[]; salary: number | null; currency: string; available_from: string | null }
 export interface Consent { at: string; version: string }
 export interface TalentProfile {
-  id: number; status: 'draft' | 'published' | 'paused'; step: number; completeness: number; publish_min: number
-  name: string; name_en: string | null; headline: string | null; headline_en: string | null; about: string | null; phone: string | null; dob: string | null
+  id: number; status: 'draft' | 'published' | 'paused'; step: number; completeness: number; completeness_parts: CompletenessPart[]; publish_min: number
+  en: { status: 'pending' | 'running' | 'done' | 'failed' | null; at: string | null; auto: string[]; missing: number }
+  name: string; first_name: string; family_name: string | null; name_en: string | null; headline: string | null; headline_en: string | null; about: string | null; about_en: string | null; phone: string | null; dob: string | null
   governorate: string | null; governorate_name: Bi | null; city: string | null; linkedin: string | null; email: string
   education: Education[]; experience: Experience[]; skills: Skill[]; languages: Language[]; courses: Course[]; projects: Project[]; preferences: Preferences
   consents: { profile: Consent | null; showcase: Consent | null; marketing: Consent | null }
@@ -40,7 +56,7 @@ export interface PremiumState { ready: boolean; packages: Package[]; remind_days
 export interface Gov { code: string; ar: string; en: string }
 export interface TalentPage {
   data: TalentProfile | null; premium: PremiumState | null
-  options: { governorates: Gov[]; skills: string[]; degrees: Degree[]; contracts: Contract[]; currencies: string[]; min_age: number; publish_min: number }
+  options: { governorates: Gov[]; skills: Bi[]; languages: LangOpt[]; majors: Bi[]; degrees: Degree[]; contracts: Contract[]; currencies: string[]; min_age: number; publish_min: number; delete_reasons: { key: string; ar: string; en: string }[] }
   account: { name: string; name_en: string | null; email: string }
 }
 
@@ -66,13 +82,23 @@ export const STEPS: { key: string; label: Bi }[] = [
 
 export const useTalentLanding = () => useQuery({ queryKey: ['public', 'talent'], queryFn: () => api<{ data: { enabled: boolean; min_age: number; stats: { published: number; governorates: number }; premium: boolean; employers: boolean; sectors: string[]; governorates: Gov[] } }>('/public/talent').then(r => r.data) })
 export const useTalentRegister = () => useMutation({
-  mutationFn: (v: { name: string; name_en?: string; email: string; password: string; password_confirmation: string; agree: boolean; adult: boolean }) => api<{ user: SessionUser }>('/public/talent/register', { json: v }),
-  onSuccess: r => setMe(r),
+  mutationFn: (v: { name: string; family_name: string; name_en?: string; email: string; password: string; password_confirmation: string; agree: boolean; adult: boolean; after?: string }) =>
+    api<{ user?: SessionUser; verify?: boolean; email?: string; hours?: number }>('/public/talent/register', { json: v }),
+  onSuccess: r => { if (r.user) setMe({ user: r.user }) },
 })
+/** تأكيد البريد من الرابط المرسل — يسجّل الدخول ويعيد مسار العودة */
+export const useTalentVerify = () => useMutation({
+  mutationFn: (token: string) => api<{ user: SessionUser; after: string }>('/public/talent/verify', { json: { token } }),
+  onSuccess: r => setMe({ user: r.user }),
+})
+export const useResendVerify = () => useMutation({ mutationFn: (email: string) => api<{ ok: boolean; message: string }>('/public/talent/verify/resend', { json: { email } }) })
 
 const KEY = ['talent', 'me']
 const set = (r: TalentPage) => queryClient.setQueryData(KEY, r)
-export const useTalent = () => useQuery({ queryKey: KEY, queryFn: () => api<TalentPage>('/me/talent') })
+export const useTalent = () => useQuery({ queryKey: KEY, queryFn: () => api<TalentPage>('/me/talent'),
+  // أثناء الترجمة التلقائية في الخلفية: تحديث كل 4 ثوانٍ حتى تنتهي
+  refetchInterval: q => { const s = q.state.data?.data?.en?.status; return s === 'pending' || s === 'running' ? 4000 : false } })
+export const useTalentTranslate = () => useMutation({ mutationFn: () => api<TalentPage>('/me/talent/translate', { method: 'POST' }), onSuccess: set })
 export const useTalentStart = () => useMutation({ mutationFn: () => api<TalentPage>('/me/talent/start', { json: { agree: true, adult: true } }), onSuccess: set })
 export const useTalentSave = () => useMutation({ mutationFn: (v: { section: string; step?: number; data: unknown }) => api<TalentPage>('/me/talent', { method: 'PUT', json: v }), onSuccess: set })
 export const useTalentStep = () => useMutation({ mutationFn: (step: number) => api('/me/talent/step', { method: 'PUT', json: { step } }) })
@@ -81,7 +107,9 @@ export const useTalentPublish = () => useMutation({ mutationFn: (publish: boolea
 const upload = (path: string, field: string, f: File | null) => { const b = new FormData(); if (f) b.append(field, f); return api<TalentPage>(path, { method: 'POST', body: b }) }
 export const useTalentPhoto = () => useMutation({ mutationFn: (f: File | null) => upload('/me/talent/photo', 'photo', f), onSuccess: set })
 export const useTalentCv = () => useMutation({ mutationFn: (f: File | null) => upload('/me/talent/cv', 'cv', f), onSuccess: set })
-export const useTalentDelete = () => useMutation({ mutationFn: (password: string) => api('/me/talent', { method: 'DELETE', json: { password } }), onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }) })
+/** شهادة خبرة: يُرفع الملف ثم يُربط بالبند عند حفظ القسم */
+export const useTalentCert = () => useMutation({ mutationFn: (f: File) => { const b = new FormData(); b.append('file', f); return api<{ data: { id: number; name: string } }>('/me/talent/certificates', { method: 'POST', body: b }).then(r => r.data) } })
+export const useTalentDelete = () => useMutation({ mutationFn: (v: { password: string; reason: string; note?: string }) => api('/me/talent', { method: 'DELETE', json: v }), onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }) })
 export const usePremiumRequest = () => useMutation({
   mutationFn: (v: { package: string; note?: string; receipt?: File | null }) => { const b = new FormData(); b.append('package', v.package); if (v.note) b.append('note', v.note); if (v.receipt) b.append('receipt', v.receipt); return api<TalentPage>('/me/talent/premium', { method: 'POST', body: b }) },
   onSuccess: set,
@@ -97,8 +125,9 @@ export async function exportTalent() {
 
 // لوحة المنصة
 export interface TalentRow { id: number; name: string; name_en: string | null; email: string; headline: string | null; governorate: string | null; status: string; completeness: number; premium: boolean; premium_until: string | null; updated_at: string }
-export interface TalentAdmin { requests: PremiumRequest[]; profiles: TalentRow[]; counts: { pending: number; profiles: number; published: number; premium: number; paid_month: Record<string, number> }; governorates: Gov[] }
-export interface TalentCfg { enabled: boolean; min_age: number; consent_version: string; publish_min: number; skills: string[]; intro: { expire_days: number; remind_hours: number; block_days: number; salary_ratio: number; daily_views: number; daily_intros: number; open_registration: boolean }; match: { skills: number; role: number; degree: number; place: number; languages: number }; reports: { k_min: number }; commission: { fee_model: 'percent' | 'fixed'; fee_value: number; cap: number; currency: string; protection_days: number; guarantee_days: number; payment_days: number }; premium: { enabled: boolean; remind_days: number; packages: Package[]; bank: Bank; qr_file_id: number | null } }
+export interface TalentAdmin { requests: PremiumRequest[]; profiles: TalentRow[]; counts: { pending: number; profiles: number; published: number; premium: number; paid_month: Record<string, number> }; governorates: Gov[]
+  deletions: { total: number; reasons: { key: string; ar: string; en: string; count: number }[]; notes: { reason: string | null; note: string; at: string }[] } }
+export interface TalentCfg { enabled: boolean; min_age: number; consent_version: string; publish_min: number; skills: Bi[]; delete_reasons: { key: string; ar: string; en: string }[]; intro: { expire_days: number; remind_hours: number; block_days: number; salary_ratio: number; daily_views: number; daily_intros: number; open_registration: boolean; block_contacts: boolean }; verify: { required: boolean; hours: number; purge_days: number }; match: { skills: number; role: number; degree: number; place: number; languages: number }; reports: { k_min: number }; commission: { fee_model: 'percent' | 'fixed'; fee_value: number; cap: number; currency: string; protection_days: number; guarantee_days: number; payment_days: number }; premium: { enabled: boolean; remind_days: number; packages: Package[]; bank: Bank; qr_file_id: number | null } }
 const pRefresh = () => queryClient.invalidateQueries({ queryKey: ['platform', 'talent'] })
 export const useTalentAdmin = (status: string, q: string) => useQuery({ queryKey: ['platform', 'talent', status, q], placeholderData: p => p,
   queryFn: () => api<{ data: TalentAdmin }>(`/platform/talent?status=${status}&q=${encodeURIComponent(q)}`).then(r => r.data) })
@@ -113,11 +142,11 @@ export const useTalentQr = () => useMutation({ mutationFn: (f: File | null) => {
 export interface MatchInfo { score: number; reasons: { ok: boolean; ar: string; en: string }[] }
 export interface TalentCard {
   id: number; alias: string; headline: Bi; governorate: Gov | null
-  education: { degree: Degree; major: string; institution: string; year: number | null; ongoing: boolean; verified: boolean }[]
-  experience: { type: ExpType; role: string; months: number; current: boolean; description?: string | null }[]; experience_months: number
+  education: { degree: Degree; major: string; major_en?: string | null; institution: string; institution_en?: string | null; year: number | null; ongoing: boolean; verified: boolean }[]
+  experience: { type: ExpType; role: string; role_en?: string | null; months: number; current: boolean; description?: string | null; description_en?: string | null }[]; experience_months: number
   skills: Skill[]; languages: Language[]; preferences: { roles: string[]; contracts: Contract[]; governorates: Gov[]; relocate: boolean; available_from: string | null }
   completeness: number; premium: boolean; updated_at: string; assessments: V3[]; verified: { index: number; level: string; institution: Bi; honors: boolean }[]; shortlisted: boolean; note: string | null; match?: MatchInfo | null
-  courses?: Course[]; projects?: { title: string; description: string | null }[]; intros?: IntroRow[]
+  courses?: Course[]; projects?: { title: string; title_en?: string | null; description: string | null; description_en?: string | null }[]; intros?: IntroRow[]
 }
 export type IntroStatus = 'sent' | 'viewed' | 'accepted' | 'declined' | 'expired' | 'withdrawn'
 export interface CompanyCardLite { slug: string; name: Bi; short: Bi; brand_latin: string | null; logo: string | null; brand_color?: string | null }
@@ -163,10 +192,21 @@ export const useBlockCompany = () => useMutation({ mutationFn: (v: { company_id:
 export const SECTORS: Record<string, Bi> = { hospitality: { ar: 'الفنادق والضيافة', en: 'Hospitality' }, tourism: { ar: 'السياحة والسفر', en: 'Tourism & travel' }, restaurants: { ar: 'المطاعم', en: 'Restaurants' },
   retail: { ar: 'التجزئة', en: 'Retail' }, industry: { ar: 'الصناعة', en: 'Industry' }, technology: { ar: 'التقنية', en: 'Technology' }, health: { ar: 'الصحة', en: 'Health' }, education: { ar: 'التعليم', en: 'Education' },
   finance: { ar: 'المال والمصارف', en: 'Finance & banking' }, construction: { ar: 'البناء والهندسة', en: 'Construction' }, ngo: { ar: 'منظمات غير ربحية', en: 'Non-profits' }, other: { ar: 'أخرى', en: 'Other' } }
-export const useEmployerSignup = () => useMutation({ mutationFn: (b: FormData) => api('/public/talent/employers', { method: 'POST', body: b }) })
-export interface EmployerReq { id: number; type: 'employer' | 'institution'; inst_kind: string | null; name_ar: string; name_en: string | null; sector: string; governorate: Bi | null; cr_no: string; website: string | null; contact_name: string; contact_title: string | null
-  email: string; phone: string; doc_file_id: number | null; note: string | null; status: 'pending' | 'approved' | 'rejected'; decision_note: string | null; company: { slug: string; id: number } | null; created_at: string; decided_at: string | null; suggest_slug: string | null }
-export const useEmployerRequests = (status: string) => useQuery({ queryKey: ['platform', 'talent', 'employers', status], queryFn: () => api<{ data: EmployerReq[]; pending: number }>(`/platform/talent/employers?status=${status}`) })
+export const useEmployerSignup = () => useMutation({ mutationFn: (b: FormData) => api<{ ok: boolean; ref: string }>('/public/talent/employers', { method: 'POST', body: b }) })
+export type ReqStatus = 'pending' | 'reviewing' | 'info' | 'approved' | 'rejected'
+export const REQ_STATUS: Record<ReqStatus, [Bi, 'brass' | 'brand' | 'danger' | 'info' | 'neutral']> = {
+  pending: [{ ar: 'استُلم', en: 'Received' }, 'neutral'], reviewing: [{ ar: 'قيد المراجعة', en: 'Under review' }, 'brass'], info: [{ ar: 'بانتظار معلومات', en: 'Awaiting information' }, 'info'],
+  approved: [{ ar: 'معتمد', en: 'Approved' }, 'brand'], rejected: [{ ar: 'مرفوض', en: 'Rejected' }, 'danger'] }
+export interface TrackStep { key: string; ar: string; en: string; state: 'done' | 'current' | 'next' | 'action' | 'failed'; at: string | null }
+export interface TrackedReq { ref: string; type: 'employer' | 'institution'; name: Bi; status: ReqStatus; steps: TrackStep[]; info_note: string | null; decision_note: string | null; created_at: string; decided_at: string | null }
+export const useEmployerTrack = () => useMutation({ mutationFn: (v: { ref: string; email: string }) => api<{ data: TrackedReq }>('/public/talent/employers/track', { json: v }) })
+export const useEmployerReply = () => useMutation({ mutationFn: (b: FormData) => api<{ data: TrackedReq }>('/public/talent/employers/reply', { method: 'POST', body: b }) })
+export interface EmployerReq { id: number; ref: string | null; type: 'employer' | 'institution'; inst_kind: string | null; name_ar: string; name_en: string | null; sector: string; governorate: Bi | null; cr_no: string; website: string | null; contact_name: string; contact_title: string | null
+  email: string; phone: string; doc_file_id: number | null; note: string | null; status: ReqStatus; decision_note: string | null
+  info_note: string | null; info_requested_at: string | null; info_reply: string | null; info_file_id: number | null; info_replied_at: string | null; reviewing_at: string | null; company: { slug: string; id: number } | null; created_at: string; decided_at: string | null; suggest_slug: string | null }
+export const useEmployerRequests = (status: string, q = '') => useQuery({ queryKey: ['platform', 'talent', 'employers', status, q], queryFn: () => api<{ data: EmployerReq[]; pending: number }>(`/platform/talent/employers?status=${status}&q=${encodeURIComponent(q)}`) })
+export const useReviewEmployer = () => useMutation({ mutationFn: (id: number) => api(`/platform/talent/employers/${id}/review`, { method: 'POST' }), onSuccess: pRefresh })
+export const useInfoEmployer = () => useMutation({ mutationFn: (v: { id: number; note: string }) => api(`/platform/talent/employers/${v.id}/info`, { json: v }), onSuccess: pRefresh })
 export const useApproveEmployer = () => useMutation({ mutationFn: (v: { id: number; slug: string; name_en: string }) => api<{ data: { slug: string; link: string | null } }>(`/platform/talent/employers/${v.id}/approve`, { json: v }), onSuccess: pRefresh })
 export const useRejectEmployer = () => useMutation({ mutationFn: (v: { id: number; note: string }) => api(`/platform/talent/employers/${v.id}/reject`, { json: v }), onSuccess: pRefresh })
 export interface LedgerRow { id: number; event: string; intro: string | null; at: string; company: Bi | null; profile: string | null; hash: string }

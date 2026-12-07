@@ -34,10 +34,33 @@ class TalentController extends Controller
     public function register(Request $request): JsonResponse
     {
         $u = $this->passport->register($request->all());
+        // تأكيد البريد مفعّل: لا دخول قبل فتح الرابط المرسل
+        if ($u->email_verify_hash) return response()->json(['verify' => true, 'email' => $u->email, 'hours' => (int) Passport::cfg()['verify']['hours']], 201);
         Auth::login($u);
         $request->session()->regenerate();
         Audit::record('auth.login', $u);
         return response()->json(['user' => $u->refresh()->sessionPayload()], 201);
+    }
+
+    /** فتح رابط تأكيد البريد: يؤكد الحساب ويسجّل دخوله */
+    public function verifyEmail(Request $request): JsonResponse
+    {
+        $v = $request->validate(['token' => ['required', 'string', 'max:100']]);
+        [$u, $after] = $this->passport->verify($v['token']);
+        if ($u->blocked()) throw new ApiException(L::t('هذا الحساب موقوف.', 'This account is disabled.'), 'blocked', 403);
+        Auth::login($u);
+        $request->session()->regenerate();
+        $u->forceFill(['last_login_at' => now()])->save();
+        Audit::record('auth.login', $u);
+        return response()->json(['user' => $u->refresh()->sessionPayload(), 'after' => $after ?: '/my/passport']);
+    }
+
+    /** إعادة إرسال رابط التأكيد — رد واحد دائماً */
+    public function resendVerification(Request $request): JsonResponse
+    {
+        $v = $request->validate(['email' => ['required', 'email', 'max:160']]);
+        $this->passport->resend($v['email']);
+        return response()->json(['ok' => true, 'message' => L::t('إن كان لهذا البريد حساب بانتظار التأكيد فقد أرسلنا إليه رابطاً جديداً.', 'If this email has an account awaiting confirmation, we sent it a new link.')]);
     }
 
     public function show(Request $request): JsonResponse
@@ -46,8 +69,8 @@ class TalentController extends Controller
         $p = $this->passport->forUser($u)?->load('user');
         $cfg = Passport::cfg();
         return response()->json(['data' => $p ? Passport::row($p) : null, 'premium' => $p ? Premium::client($p) : null,
-            'options' => ['governorates' => Passport::governorates(), 'skills' => $cfg['skills'], 'degrees' => Passport::DEGREES, 'contracts' => Passport::CONTRACTS,
-                'currencies' => Passport::SALARY_CURRENCIES, 'min_age' => (int) $cfg['min_age'], 'publish_min' => (int) $cfg['publish_min']],
+            'options' => ['governorates' => Passport::governorates(), 'skills' => Passport::skillSuggestions(), 'languages' => \App\Services\Talent\Terms::langs(), 'majors' => \App\Services\Talent\Terms::majors(), 'degrees' => Passport::DEGREES, 'contracts' => Passport::CONTRACTS,
+                'currencies' => Passport::SALARY_CURRENCIES, 'min_age' => (int) $cfg['min_age'], 'publish_min' => (int) $cfg['publish_min'], 'delete_reasons' => $cfg['delete_reasons']],
             'account' => ['name' => $u->name, 'name_en' => $u->name_en, 'email' => $u->email]]);
     }
 
@@ -92,6 +115,18 @@ class TalentController extends Controller
         return $this->show($request);
     }
 
+    /** ترجمة تلقائية للحقول الإنكليزية الفارغة (في الخلفية) */
+    public function translate(Request $request): JsonResponse
+    {
+        app(\App\Services\Talent\CvTranslate::class)->queue($this->mine($request));
+        return $this->show($request);
+    }
+
+    public function certificate(Request $request): JsonResponse
+    {
+        return response()->json(['data' => $this->passport->certificate($this->mine($request), $request->file('file') ?? throw \App\Exceptions\ApiException::field('file', \App\Support\L::t('اختر الملف.', 'Choose the file.'), 'required'))], 201);
+    }
+
     public function cv(Request $request): JsonResponse
     {
         $this->passport->cv($this->mine($request), $request->file('cv'));
@@ -108,8 +143,8 @@ class TalentController extends Controller
 
     public function destroy(Request $request): JsonResponse
     {
-        $v = $request->validate(['password' => ['required', 'string']]);
-        $this->passport->destroy($this->mine($request), $request->user(), $v['password']);
+        $v = $request->validate(['password' => ['required', 'string'], 'reason' => ['nullable', 'string', 'max:30'], 'note' => ['nullable', 'string', 'max:500']]);
+        $this->passport->destroy($this->mine($request), $request->user(), $v['password'], $v['reason'] ?? null, $v['note'] ?? null);
         return response()->json(['ok' => true]);
     }
 
@@ -163,8 +198,27 @@ class TalentController extends Controller
     /** تسجيل جهة توظيف من البوابة (عام) */
     public function employer(Request $request, \App\Services\Talent\Employers $employers): JsonResponse
     {
-        $employers->register($request->except('doc'), $request->file('doc'));
-        return response()->json(['ok' => true], 201);
+        $r = $employers->register($request->except('doc'), $request->file('doc'));
+        return response()->json(['ok' => true, 'ref' => $r->ref], 201);
+    }
+
+    /** متابعة طلب تسجيل جهة أو معهد بالرقم المرجعي والبريد معاً */
+    public function trackEmployer(Request $request): JsonResponse
+    {
+        $v = $request->validate(['ref' => ['required', 'string', 'max:30'], 'email' => ['required', 'email', 'max:160']]);
+        $r = \App\Services\Talent\Employers::track($v['ref'], $v['email']);
+        if (! $r) return response()->json(['message' => L::t('لم نجد طلباً بهذا الرقم وهذا البريد معاً. تحقق منهما كما وردا في رسالة الاستلام.', 'No request matches this reference and email together. Check both as they appear in the confirmation email.'), 'code' => 'not_found'], 404);
+        Audit::record('talent.employer_tracked', $r);
+        return response()->json(['data' => \App\Services\Talent\Employers::trackRow($r)]);
+    }
+
+    /** رد الجهة على طلب المعلومات من صفحة المتابعة */
+    public function replyEmployer(Request $request, \App\Services\Talent\Employers $employers): JsonResponse
+    {
+        $v = $request->validate(['ref' => ['required', 'string', 'max:30'], 'email' => ['required', 'email', 'max:160'], 'reply' => ['required', 'string', 'max:2000']]);
+        $r = \App\Services\Talent\Employers::track($v['ref'], $v['email']);
+        if (! $r) return response()->json(['message' => L::t('لم نجد طلباً بهذا الرقم وهذا البريد معاً.', 'No request matches this reference and email.'), 'code' => 'not_found'], 404);
+        return response()->json(['data' => \App\Services\Talent\Employers::trackRow($employers->reply($r, $v['reply'], $request->file('doc')))]);
     }
 
     // 29c — توثيق المؤهل

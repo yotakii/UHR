@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { Bi } from '../../lib/types'
 import { BadgeCheck, Check, Loader2, Plus, RotateCcw, Search, Sparkles, Upload, X, XCircle } from 'lucide-react'
 import { useL, useLang, bi, fmtDate } from '../../lib/store'
 import { setQuery, useRoute } from '../../lib/router'
@@ -7,7 +8,7 @@ import { fileUrl } from '../../lib/console'
 import { EmployerReqs, LedgerView } from './TalentEmployersAdmin'
 import { Agreements, Commissions } from './TalentCommissions'
 import { Reports } from './TalentReports'
-import { PREMIUM_STATUS, usePremiumDecide, usePremiumRevoke, useSaveTalentCfg, useTalentAdmin, useTalentCfg, useTalentQr, type PremiumRequest, type TalentCfg } from '../../lib/talent'
+import { PREMIUM_STATUS, usePremiumDecide, usePremiumRevoke, useSaveTalentCfg, useTalentAdmin, useTalentCfg, useTalentQr, type PremiumRequest, type TalentAdmin, type TalentCfg } from '../../lib/talent'
 import { Badge, Btn, Empty, Field, Modal, PageHead, Panel, Progress, Tabs, toast } from '../../ui/kit'
 import { DecisionDialog } from '../../ui/decision'
 
@@ -42,6 +43,7 @@ export function TalentAdmin() {
     {isLoading && (tab === 'requests' || tab === 'profiles') && <div className="h-40 rounded-2xl border border-line bg-surface animate-pulse" />}
     {tab === 'requests' && data && (data.requests.length ? <div className="grid gap-3">{data.requests.map(r => <RequestCard key={r.id} r={r} focus={route.query.id === String(r.id)} />)}</div> : <Panel><Empty title={L('لا طلبات هنا', 'No requests here')} /></Panel>)}
     {tab === 'profiles' && data && <Profiles rows={data.profiles} govs={data.governorates} />}
+    {tab === 'profiles' && data && data.deletions.total > 0 && <Deletions d={data.deletions} />}
     {tab === 'employers' && <EmployerReqs />}
     {tab === 'ledger' && <LedgerView />}
     {tab === 'commissions' && <Commissions />}
@@ -140,9 +142,11 @@ function Settings() {
   const { data } = useTalentCfg()
   const save = useSaveTalentCfg(); const qr = useTalentQr()
   const [v, setV] = useState<TalentCfg | null>(null)
-  const [skill, setSkill] = useState('')
+  const [skill, setSkill] = useState({ ar: '', en: '' })
   const ref = useRef<HTMLInputElement>(null)
-  useEffect(() => { if (data && !v) setV(data.data) }, [data, v])
+  // الإعدادات القديمة قد تحمل المهارات نصوصاً فقط
+  useEffect(() => { if (data && !v) setV({ ...data.data, skills: (data.data.skills as (Bi | string)[]).map(s => typeof s === 'string' ? { ar: s, en: /[\u0600-\u06FF]/.test(s) ? '' : s } : s) }) }, [data, v])
+  const addSkill = () => { if (!v || !skill.ar.trim()) return; setV({ ...v, skills: [...v.skills, { ar: skill.ar.trim(), en: skill.en.trim() }] }); setSkill({ ar: '', en: '' }) }
   const err = save.error instanceof ApiError ? save.error : null
   if (!v || !data) return <div className="h-40 rounded-2xl border border-line bg-surface animate-pulse" />
   const pr = v.premium
@@ -156,6 +160,10 @@ function Settings() {
       <Field label={L('الحد الأدنى للعمر', 'Minimum age')} error={err?.field('min_age')}><input type="number" className="field num" value={v.min_age} onChange={e => setV({ ...v, min_age: Number(e.target.value) })} /></Field>
       <Field label={L('أصغر مجموعة في التقارير المجمّعة (k)', 'Smallest group in aggregate reports (k)')} error={err?.field('reports.k_min')}><input type="number" min={5} className="field num" value={v.reports.k_min} onChange={e => setV({ ...v, reports: { k_min: Number(e.target.value) } })} /></Field>
       <Field label={L('الاكتمال المطلوب للنشر %', 'Completeness to publish %')} error={err?.field('publish_min')}><input type="number" className="field num" value={v.publish_min} onChange={e => setV({ ...v, publish_min: Number(e.target.value) })} /></Field>
+      <label className="flex items-start gap-2 text-[14px] sm:col-span-3"><input type="checkbox" className="mt-1" checked={v.verify.required} onChange={e => setV({ ...v, verify: { ...v.verify, required: e.target.checked } })} />
+        <span>{L('تأكيد البريد الإلكتروني قبل أول دخول', 'Confirm the email before the first sign-in')}<span className="block text-[12px] text-ink-3">{L('يصل رابط تأكيد إلى بريد من ينشئ حساباً، ولا يعمل الحساب قبل فتحه.', 'A confirmation link is emailed to each new account; the account cannot be used until it is opened.')}</span></span></label>
+      <Field label={L('صلاحية رابط التأكيد (ساعات)', 'Confirmation link validity (hours)')} error={err?.field('verify.hours')}><input type="number" min={1} max={336} className="field num" value={v.verify.hours} onChange={e => setV({ ...v, verify: { ...v.verify, hours: Number(e.target.value) } })} /></Field>
+      <Field label={L('حذف الحسابات غير المؤكدة بعد (أيام)', 'Delete unconfirmed accounts after (days)')} error={err?.field('verify.purge_days')}><input type="number" min={1} max={90} className="field num" value={v.verify.purge_days} onChange={e => setV({ ...v, verify: { ...v.verify, purge_days: Number(e.target.value) } })} /></Field>
     </div></Panel>
     <Panel title={L('الظهور المميّز', 'Featured listing')}><div className="space-y-4">
       <div className="flex flex-wrap gap-4 items-end"><label className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={pr.enabled} onChange={e => setP({ enabled: e.target.checked })} />{L('مفعّل', 'Enabled')}</label>
@@ -188,6 +196,8 @@ function Settings() {
     </div></Panel>
     <Panel title={L('طلبات التعارف وجهات التوظيف', 'Introductions & employers')}><div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(180px,1fr))]">
       <label className="flex items-center gap-2 text-[14px] col-span-full"><input type="checkbox" checked={v.intro.open_registration} onChange={e => setV({ ...v, intro: { ...v.intro, open_registration: e.target.checked } })} />{L('تسجيل جهات التوظيف من البوابة مفتوح', 'Employer sign-up from the portal is open')}</label>
+      <label className="flex items-start gap-2 text-[14px] col-span-full"><input type="checkbox" className="mt-1" checked={v.intro.block_contacts} onChange={e => setV({ ...v, intro: { ...v.intro, block_contacts: e.target.checked } })} />
+        <span>{L('منع وسائل التواصل قبل القبول', 'Block contact details before acceptance')}<span className="block text-[12px] text-ink-3">{L('تُرفض رسالة التعارف وملاحظة الاعتذار ونصوص الملف الظاهرة للجهات إن تضمنت هاتفاً أو بريداً أو رابطاً أو حساب مراسلة أو طلباً لها، حتى لا يتم التوظيف خارج المنصة.', 'Introduction messages, decline notes and profile texts shown to employers are refused if they contain a phone, email, link, messaging account or a request for one, so hiring does not bypass the platform.')}</span></span></label>
       {([['expire_days', L('مهلة الرد (أيام)', 'Reply period (days)')], ['remind_hours', L('التذكير قبل الانتهاء (ساعات)', 'Reminder before expiry (hours)')], ['block_days', L('المنع بعد الاعتذار (أيام)', 'Wait after a decline (days)')],
         ['salary_ratio', L('أقصى نسبة أعلى/أدنى للراتب', 'Max salary high/low ratio')], ['daily_views', L('مشاهدات الجهة يومياً', 'Employer views per day')], ['daily_intros', L('طلبات الجهة يومياً', 'Employer requests per day')]] as const).map(([k, t]) =>
         <Field key={k} label={t} error={err?.field(`intro.${k}`)}><input type="number" min={0} step={k === 'salary_ratio' ? 0.5 : 1} className="field num" value={v.intro[k]} onChange={e => setV({ ...v, intro: { ...v.intro, [k]: Number(e.target.value) } })} /></Field>)}
@@ -206,10 +216,29 @@ function Settings() {
         <Field label={L('العملة', 'Currency')}><input className="field ltr text-start uppercase" maxLength={3} value={v.commission.currency} onChange={e => setV({ ...v, commission: { ...v.commission, currency: e.target.value.toUpperCase() } })} /></Field>
       </div>
     </Panel>
-    <Panel title={L('اقتراحات المهارات', 'Skill suggestions')} sub={L('تظهر لأصحاب الملفات أثناء إضافة المهارات.', 'Shown to profile owners while adding skills.')}>
-      <div className="flex gap-2 mb-2"><input className="field flex-1" value={skill} maxLength={60} onChange={e => setSkill(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && skill.trim()) { e.preventDefault(); setV({ ...v, skills: [...v.skills, skill.trim()] }); setSkill('') } }} />
-        <Btn icon={<Plus size={14} />} disabled={!skill.trim()} onClick={() => { setV({ ...v, skills: [...v.skills, skill.trim()] }); setSkill('') }}>{L('إضافة', 'Add')}</Btn></div>
-      <div className="flex flex-wrap gap-1.5">{v.skills.map((s, i) => <span key={i} className="h-7 ps-3 pe-1 rounded-full bg-sub text-[12px] inline-flex items-center gap-1">{s}<button aria-label={L('حذف', 'Remove')} onClick={() => setV({ ...v, skills: v.skills.filter((_, j) => j !== i) })}><X size={12} /></button></span>)}</div>
+    <Panel title={L('اقتراحات المهارات', 'Skill suggestions')} sub={L('تظهر لأصحاب الملفات بلغة الواجهة، ويُحفظ الاسمان معاً لتظهر المهارة بالإنكليزية في السيرة الإنكليزية.', 'Shown to profile owners in their language; both names are saved so the skill appears in English on the English CV.')}>
+      <div className="flex flex-wrap gap-2 mb-2"><input className="field flex-1 min-w-[160px]" placeholder={L('الاسم بالعربية', 'Arabic name')} value={skill.ar} maxLength={60} onChange={e => setSkill({ ...skill, ar: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addSkill() } }} />
+        <input className="field flex-1 min-w-[160px] ltr text-start" placeholder={L('الاسم بالإنكليزية', 'English name')} value={skill.en} maxLength={60} onChange={e => setSkill({ ...skill, en: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addSkill() } }} />
+        <Btn icon={<Plus size={14} />} disabled={!skill.ar.trim()} onClick={addSkill}>{L('إضافة', 'Add')}</Btn></div>
+      {err?.field('skills') && <div className="text-[13px] text-danger mb-2">{err.field('skills')}</div>}
+      <div className="flex flex-wrap gap-1.5">{v.skills.map((s, i) => <span key={i} className="h-7 ps-3 pe-1 rounded-full bg-sub text-[12px] inline-flex items-center gap-1">{s.ar}{s.en ? <span className="ltr text-ink-3">· {s.en}</span> : <span className="text-danger">· {L('بلا إنكليزي', 'no English')}</span>}<button aria-label={L('حذف', 'Remove')} onClick={() => setV({ ...v, skills: v.skills.filter((_, j) => j !== i) })}><X size={12} /></button></span>)}</div>
+    </Panel>
+    <Panel title={L('أسباب حذف الملف المهني', 'Reasons for deleting a profile')} sub={L('يختار صاحب الملف أحدها عند الحذف. «سبب آخر» (other) ثابت ويُطلب معه توضيح. تغيير الرمز يفصل الإحصاءات السابقة عن السبب.', 'Owners pick one when deleting. «Another reason» (other) is fixed and needs details. Changing a key separates earlier statistics from it.')}>
+      {err?.field('delete_reasons') && <div className="text-[13px] text-danger mb-2">{err.field('delete_reasons')}</div>}
+      <div className="space-y-2">{v.delete_reasons.map((r, i) => {
+        const fixed = r.key === 'other'
+        const upd = (x: Partial<typeof r>) => setV({ ...v, delete_reasons: v.delete_reasons.map((y, j) => j === i ? { ...y, ...x } : y) })
+        return <div key={i} className="grid gap-2 items-start [grid-template-columns:repeat(auto-fill,minmax(150px,1fr))_auto]">
+          <Field label={L('الرمز', 'Key')} error={err?.field(`delete_reasons.${i}.key`)}><input className="field ltr text-start" value={r.key} maxLength={30} disabled={fixed} onChange={e => upd({ key: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '') })} /></Field>
+          <Field label={L('بالعربية', 'Arabic')} error={err?.field(`delete_reasons.${i}.ar`)}><input className="field" value={r.ar} maxLength={80} onChange={e => upd({ ar: e.target.value })} /></Field>
+          <Field label={L('بالإنكليزية', 'English')} error={err?.field(`delete_reasons.${i}.en`)}><input className="field ltr text-start" value={r.en} maxLength={80} onChange={e => upd({ en: e.target.value })} /></Field>
+          <div className="pt-6"><Btn kind="ghost" aria-label={L('حذف', 'Remove')} disabled={fixed || v.delete_reasons.length <= 2} onClick={() => setV({ ...v, delete_reasons: v.delete_reasons.filter((_, j) => j !== i) })}><X size={14} /></Btn></div>
+        </div>
+      })}</div>
+      <div className="mt-3"><Btn icon={<Plus size={14} />} disabled={v.delete_reasons.length >= 12} onClick={() => {
+        const other = v.delete_reasons.findIndex(r => r.key === 'other'); const row = { key: `reason_${v.delete_reasons.length + 1}`, ar: '', en: '' }
+        const list = [...v.delete_reasons]; list.splice(other < 0 ? list.length : other, 0, row); setV({ ...v, delete_reasons: list })
+      }}>{L('إضافة سبب', 'Add a reason')}</Btn></div>
     </Panel>
     {err && <div role="alert" className="text-[13px] text-danger bg-danger-soft rounded px-3 py-2">{err.message}</div>}
     <div className="flex flex-wrap justify-end gap-2">
@@ -217,4 +246,16 @@ function Settings() {
       <Btn kind="primary" disabled={save.isPending} onClick={() => save.mutateAsync(v).then(() => toast(L('حُفظت الإعدادات', 'Settings saved'))).catch(() => null)}>{L('حفظ', 'Save')}</Btn>
     </div>
   </div>
+}
+
+/** أسباب حذف الملفات المهنية خلال آخر 90 يوماً (ملاحظة العميل) — لتحسين المنصة */
+function Deletions({ d }: { d: TalentAdmin['deletions'] }) {
+  const L = useL(); const lang = useLang()
+  return <Panel title={L(`أسباب حذف الملفات — آخر 90 يوماً (${d.total})`, `Why profiles were deleted — last 90 days (${d.total})`)}>
+    <div className="space-y-2 text-[13px]">
+      {d.reasons.map(r => <div key={r.key} className="flex items-center gap-3"><span className="w-56 max-w-[50%] truncate">{lang === 'en' ? r.en : r.ar}</span>
+        <div className="flex-1 h-2 rounded-full bg-sub overflow-hidden"><div className="h-full bg-brand" style={{ width: `${Math.round(r.count / d.total * 100)}%` }} /></div><span className="num w-8 text-end">{r.count}</span></div>)}
+      {d.notes.length > 0 && <ul className="mt-3 border-t border-line pt-3 space-y-1.5 text-ink-2">{d.notes.map((n, i) => <li key={i}>«{n.note}» <span className="text-ink-3 text-[12px]">· {fmtDate(n.at, lang)}</span></li>)}</ul>}
+    </div>
+  </Panel>
 }

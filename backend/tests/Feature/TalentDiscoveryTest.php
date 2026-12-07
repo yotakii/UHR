@@ -32,6 +32,7 @@ class TalentDiscoveryTest extends TestCase
         $this->seed(TestDataSeeder::class);
         Storage::fake('local');
         Notification::fake();
+        \App\Support\Settings::putPlatform('talent', ['verify' => ['required' => false]]);   // تأكيد البريد له اختباره الخاص (TalentNotesTest)
     }
 
     protected function tearDown(): void { Carbon::setTestNow(); parent::tearDown(); }
@@ -46,8 +47,8 @@ class TalentDiscoveryTest extends TestCase
     private function talent(string $email, string $name, array $skills, bool $publish = true): TalentProfile
     {
         $this->postJson('/api/auth/logout');
-        $this->postJson('/api/public/talent/register', ['name' => $name, 'email' => $email, 'password' => 'Talent#2026', 'password_confirmation' => 'Talent#2026', 'agree' => true, 'adult' => true])->assertCreated();
-        $this->putJson('/api/me/talent', ['section' => 'personal', 'data' => ['name' => $name, 'headline' => 'مطور ويب', 'phone' => '+963 944 000 111', 'dob' => '2000-01-01', 'governorate' => 'DAM',
+        $this->postJson('/api/public/talent/register', ['name' => explode(' ', $name, 2)[0], 'family_name' => explode(' ', $name, 2)[1] ?? 'الحسن', 'email' => $email, 'password' => 'Talent#2026', 'password_confirmation' => 'Talent#2026', 'agree' => true, 'adult' => true])->assertCreated();
+        $this->putJson('/api/me/talent', ['section' => 'personal', 'data' => ['name' => explode(' ', $name, 2)[0], 'family_name' => explode(' ', $name, 2)[1] ?? 'الحسن', 'headline' => 'مطور ويب', 'phone' => '+963 944 000 111', 'dob' => '2000-01-01', 'governorate' => 'DAM',
             'about' => 'مطور ويب يحب بناء الأنظمة وحل المشكلات بفريق متعاون.']])->assertOk();
         $this->putJson('/api/me/talent', ['section' => 'education', 'data' => ['education' => [['degree' => 'bachelor', 'institution' => 'جامعة دمشق', 'major' => 'هندسة المعلوماتية', 'year' => 2024]]]])->assertOk();
         $this->putJson('/api/me/talent', ['section' => 'experience', 'data' => ['experience' => [['type' => 'work', 'org' => 'شركة سرية', 'role' => 'مطور PHP', 'from' => '2024-01', 'to' => '2026-01', 'current' => false]]]])->assertOk();

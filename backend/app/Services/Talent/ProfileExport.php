@@ -31,6 +31,7 @@ class ProfileExport
             'pending' => ['بانتظار التأكيد', 'Pending'], 'paid' => ['مدفوع', 'Paid'], 'rejected' => ['مرفوض', 'Rejected'], 'cancelled' => ['ملغى', 'Cancelled']];
         $gov = fn ($code) => isset(CodeCatalog::GOVERNORATES[$code]) ? CodeCatalog::GOVERNORATES[$code][$ar ? 0 : 1] : (string) $code;
         $yes = fn ($v) => $v ? $t('نعم', 'Yes') : $t('لا', 'No');
+        $pick = fn (array $x, string $k) => ! $ar && ! empty($x[$k.'_en']) ? $x[$k.'_en'] : ($x[$k] ?? '');   // النص الإنكليزي في التصدير الإنكليزي إن وُجد
         $date = fn ($v) => $v ? substr((string) (is_array($v) ? ($v['at'] ?? '') : $v), 0, 10) : '';
 
         $path = tempnam(sys_get_temp_dir(), 'tal').'.xlsx';
@@ -53,7 +54,7 @@ class ProfileExport
             [$t('تاريخ الميلاد', 'Date of birth'), $date($p->dob)], [$t('المحافظة', 'Governorate'), $p->governorate ? $gov($p->governorate) : ''],
             [$t('المدينة', 'City'), $p->city], [$t('رابط LinkedIn', 'LinkedIn'), $p->linkedin],
             [$t('العنوان المهني', 'Headline'), $p->headline], [$t('العنوان المهني بالإنكليزية', 'Headline (English)'), $p->headline_en],
-            [$t('نبذة', 'About'), $p->about],
+            [$t('نبذة', 'About'), $p->about], [$t('النبذة بالإنكليزية', 'About (English)'), $p->about_en],
             [$t('حالة الملف', 'Profile status'), $label($statuses, $p->status)], [$t('نسبة الاكتمال', 'Completeness'), $p->completeness.'%'],
             [$t('تاريخ النشر', 'Published on'), $date($p->published_at)], [$t('الظهور المميّز حتى', 'Featured until'), $date($p->premium_until)],
             [$t('الموافقة على حفظ الملف', 'Consent to keep the profile'), $date($c['profile'] ?? null)],
@@ -62,17 +63,17 @@ class ProfileExport
             [$t('تاريخ التصدير', 'Exported on'), now()->format('Y-m-d H:i')],
         ]);
         $sheet($t('التعليم', 'Education'), [$t('الدرجة', 'Degree'), $t('المؤسسة', 'Institution'), $t('التخصص', 'Major'), $t('السنة', 'Year'), $t('التقدير', 'Grade'), $t('قيد الدراسة', 'Ongoing')],
-            array_map(fn ($e) => [$label($degrees, $e['degree'] ?? ''), $e['institution'] ?? '', $e['major'] ?? '', $e['year'] ?? '', $e['grade'] ?? '', $yes($e['ongoing'] ?? false)], $p->education ?? []));
+            array_map(fn ($e) => [$label($degrees, $e['degree'] ?? ''), $pick($e, 'institution'), $pick($e, 'major'), $e['year'] ?? '', \App\Services\Talent\Passport::gradeText($e['grade'] ?? null), $yes($e['ongoing'] ?? false)], $p->education ?? []));
         $sheet($t('الخبرة', 'Experience'), [$t('النوع', 'Type'), $t('الجهة', 'Organisation'), $t('المسمى', 'Role'), $t('من', 'From'), $t('إلى', 'To'), $t('الوصف', 'Description')],
-            array_map(fn ($e) => [$label($expTypes, $e['type'] ?? ''), $e['org'] ?? '', $e['role'] ?? '', $e['from'] ?? '', ($e['current'] ?? false) ? $t('حتى الآن', 'Present') : ($e['to'] ?? ''), $e['description'] ?? ''], $p->experience ?? []));
+            array_map(fn ($e) => [$label($expTypes, $e['type'] ?? ''), $pick($e, 'org'), $pick($e, 'role'), $e['from'] ?? '', ($e['current'] ?? false) ? $t('حتى الآن', 'Present') : ($e['to'] ?? ''), $pick($e, 'description')], $p->experience ?? []));
         $sheet($t('المهارات', 'Skills'), [$t('المهارة', 'Skill'), $t('المستوى', 'Level')],
-            array_map(fn ($s) => [$s['name'] ?? '', $label($skillLevels, $s['level'] ?? '')], $p->skills ?? []));
+            array_map(fn ($s) => [$ar ? ($s['name'] ?? '') : (($s['name_en'] ?? null) ?: ($s['name'] ?? '')), $label($skillLevels, $s['level'] ?? '')], $p->skills ?? []));
         $sheet($t('اللغات', 'Languages'), [$t('اللغة', 'Language'), $t('المستوى', 'Level')],
-            array_map(fn ($l) => [$l['lang'] ?? '', $label($langLevels, $l['level'] ?? '')], $p->languages ?? []));
+            array_map(fn ($l) => [! empty($l['code']) && isset(\App\Services\Talent\Terms::LANGS[$l['code']]) ? \App\Services\Talent\Terms::LANGS[$l['code']][$ar ? 0 : 1] : ($l['lang'] ?? ''), $label($langLevels, $l['level'] ?? '')], $p->languages ?? []));
         $sheet($t('الدورات', 'Courses'), [$t('الدورة', 'Course'), $t('الجهة', 'Provider'), $t('السنة', 'Year')],
-            array_map(fn ($x) => [$x['title'] ?? '', $x['org'] ?? '', $x['year'] ?? ''], $p->courses ?? []));
+            array_map(fn ($x) => [$pick($x, 'title'), $x['org'] ?? '', $x['year'] ?? ''], $p->courses ?? []));
         $sheet($t('المشاريع', 'Projects'), [$t('المشروع', 'Project'), $t('الوصف', 'Description'), $t('الرابط', 'Link')],
-            array_map(fn ($x) => [$x['title'] ?? '', $x['description'] ?? '', $x['link'] ?? ''], $p->projects ?? []));
+            array_map(fn ($x) => [$pick($x, 'title'), $pick($x, 'description'), $x['link'] ?? ''], $p->projects ?? []));
         $sheet($t('ما أبحث عنه', 'What I am looking for'), [$t('البيان', 'Field'), $t('القيمة', 'Value')], [
             [$t('المسميات المطلوبة', 'Wanted roles'), implode('، ', $pref['roles'] ?? [])],
             [$t('المحافظات', 'Governorates'), implode('، ', array_map($gov, $pref['governorates'] ?? []))],

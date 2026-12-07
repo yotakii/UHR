@@ -8,6 +8,7 @@ import { useActivate, useHandoff, useLogin } from '../../lib/session'
 import { Btn, Field } from '../../ui/kit'
 import { PasswordFields, passwordOk } from '../../ui/password'
 import { AuthCard } from './parts'
+import { useResendVerify } from '../../lib/talent'
 
 /** جهاز حضور مسجّل على هذا المتصفح (يُسجَّل من M16 — أجهزة الحضور) */
 const isAttendanceDevice = () => { try { return !!localStorage.getItem('uhr-device') } catch { return false } }
@@ -21,6 +22,8 @@ export function LoginCard({ sticky = true, after, company, sub }: { sticky?: boo
   const login = useLogin()
   const err = login.error instanceof ApiError ? (login.error.field('email') ?? login.error.field('password') ?? login.error.message) : login.error ? L('تعذّر الاتصال بالخادم. تحقق من الشبكة وحاول مجدداً.', 'Could not reach the server. Check your connection and try again.') : ''
   const locked = login.error instanceof ApiError && login.error.code === 'locked'
+  const unverified = login.error instanceof ApiError && login.error.code === 'email_unverified'
+  const resend = useResendVerify()
   const submit = (e: FormEvent) => { e.preventDefault(); if (!login.isPending) login.mutate({ email: email.trim(), password: pw, company, handoff: !after && !company }, { onSuccess: r => { if (!r.redirect) after ? navigate(after) : go('') } }) }
   const edit = (f: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => { f(e.target.value); if (login.error && !locked) login.reset() }
   return <section className={`bg-surface border border-line rounded-2xl ${sticky ? 'lg:sticky lg:top-24' : ''}`}>
@@ -34,7 +37,9 @@ export function LoginCard({ sticky = true, after, company, sub }: { sticky?: boo
         <input className="field ltr text-start !pr-10" type={show ? 'text' : 'password'} value={pw} onChange={edit(setPw)} autoComplete="current-password" required />
         <button type="button" onClick={() => setShow(!show)} className="absolute inset-y-0 right-0 w-10 grid place-items-center text-ink-3 hover:text-ink" aria-label={L('إظهار كلمة المرور', 'Show password')}>{show ? <EyeOff size={16} /> : <Eye size={16} />}</button>
       </div></Field>
-      {err && <div role="alert" className="text-[13px] text-danger bg-danger-soft rounded px-3 py-2">{err}</div>}
+      {err && <div role="alert" className="text-[13px] text-danger bg-danger-soft rounded px-3 py-2">{err}
+        {unverified && (resend.isSuccess ? <div className="mt-1 text-brand">{resend.data.message}</div>
+          : <button type="button" className="block mt-1 underline font-semibold" disabled={resend.isPending} onClick={() => resend.mutate(email.trim())}>{L('إرسال رابط تأكيد جديد', 'Send a new confirmation link')}</button>)}</div>}
       <Btn kind="primary" size="lg" className="w-full" type="submit" disabled={login.isPending || !email || !pw}>{login.isPending ? L('جارٍ الدخول…', 'Signing in…') : L('دخول', 'Sign in')}</Btn>
     </form>
     <a href={href('forgot', undefined, { email: email || undefined })} className={`w-full border-t border-line-2 flex items-center gap-2 px-6 h-11 text-[13px] text-ink-2 hover:bg-sub ${isAttendanceDevice() ? '' : 'rounded-b-2xl'}`}><KeyRound size={15} />{L('نسيت كلمة المرور؟', 'Forgot your password?')}</a>

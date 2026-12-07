@@ -4,7 +4,7 @@ import { useL, useLang, bi, fmtDate } from '../../../lib/store'
 import { setQuery, useRoute } from '../../../lib/router'
 import { ApiError } from '../../../lib/api'
 import {
-  CONTRACTS, DEGREES, EXP_TYPES, FEE_STATUS, INTRO_STATUS, LANG_LEVELS, SKILL_LEVELS,
+  CONTRACTS, DEGREES, EXP_TYPES, FEE_STATUS, INTRO_STATUS, LANG_LEVELS, SKILL_LEVELS, langName, skillName, tx,
   useCompanyIntros, useDiscover, useSendIntro, useShortlist, useTalentCard, useWithdrawIntro,
   type Contract, type DiscoverJob, type DiscoverPage, type IntroRow, type TalentCard,
 } from '../../../lib/talent'
@@ -85,12 +85,12 @@ function Card({ c, onOpen, onIntro }: { c: TalentCard; onOpen: () => void; onInt
       <button onClick={() => sl.mutate({ id: c.id, on: !c.shortlisted })} aria-pressed={c.shortlisted} aria-label={L('القائمة المختصرة', 'Shortlist')} className={`p-1.5 rounded-lg hover:bg-sub ${c.shortlisted ? 'text-brass' : 'text-ink-3'}`}><Star size={17} fill={c.shortlisted ? 'currentColor' : 'none'} /></button>
     </div>
     <div className="text-[13px] text-ink-2 space-y-1">
-      {e && <div className="flex gap-1.5"><GraduationCap size={14} className="mt-0.5 shrink-0 text-ink-3" /><span className="min-w-0">{bi(DEGREES[e.degree], lang)} — {e.major}{e.ongoing ? L(' (قيد الدراسة)', ' (in progress)') : ''}</span></div>}
+      {e && <div className="flex gap-1.5"><GraduationCap size={14} className="mt-0.5 shrink-0 text-ink-3" /><span className="min-w-0">{bi(DEGREES[e.degree], lang)} — {tx(e, 'major', lang)}{e.ongoing ? L(' (قيد الدراسة)', ' (in progress)') : ''}</span></div>}
       <div className="flex gap-1.5"><Briefcase size={14} className="mt-0.5 shrink-0 text-ink-3" /><span>{c.experience_months ? L('خبرة عمل ', 'Work experience ') + yrs(c.experience_months, L) : c.experience.length ? L('تدريب أو تطوع', 'Internship or volunteering') : L('خريج بلا خبرة بعد', 'Graduate, no experience yet')}</span></div>
       {c.governorate && <div className="flex gap-1.5"><MapPin size={14} className="mt-0.5 shrink-0 text-ink-3" /><span>{bi(c.governorate, lang)}{c.preferences.relocate ? L(' · مستعد للانتقال', ' · will relocate') : ''}</span></div>}
-      {c.languages.length > 0 && <div className="flex gap-1.5"><Languages size={14} className="mt-0.5 shrink-0 text-ink-3" /><span className="truncate">{c.languages.map(l => `${l.lang} (${bi(LANG_LEVELS[l.level], lang)})`).join(' · ')}</span></div>}
+      {c.languages.length > 0 && <div className="flex gap-1.5"><Languages size={14} className="mt-0.5 shrink-0 text-ink-3" /><span className="truncate">{c.languages.map(l => `${langName(l, lang)} (${bi(LANG_LEVELS[l.level], lang)})`).join(' · ')}</span></div>}
     </div>
-    <div className="flex flex-wrap gap-1">{c.skills.slice(0, 6).map(s => <span key={s.name} className="h-6 px-2 rounded-full bg-sub text-[11.5px] inline-flex items-center">{s.name}</span>)}{c.skills.length > 6 && <span className="text-[11.5px] text-ink-3 num">+{c.skills.length - 6}</span>}</div>
+    <div className="flex flex-wrap gap-1">{c.skills.slice(0, 6).map(s => <span key={s.name} className="h-6 px-2 rounded-full bg-sub text-[11.5px] inline-flex items-center">{skillName(s, lang)}</span>)}{c.skills.length > 6 && <span className="text-[11.5px] text-ink-3 num">+{c.skills.length - 6}</span>}</div>
     <div className="mt-auto pt-2 flex gap-2"><Btn size="sm" className="flex-1" onClick={onOpen}>{L('التفاصيل', 'Details')}</Btn>
       {onIntro && <Btn size="sm" kind="primary" className="flex-1" icon={<Handshake size={14} />} onClick={onIntro}>{L('طلب تعارف', 'Introduce')}</Btn>}</div>
   </article>
@@ -113,13 +113,13 @@ function CardDrawer({ id, job, canSend, onClose, onIntro }: { id: number; job?: 
       {c.match && <Panel title={<span>{L('الملاءمة للوظيفة', 'Fit for the job')} <b className="num">{c.match.score}%</b></span>}><ul className="space-y-1 text-[13px]">{c.match.reasons.map((r, i) => <li key={i} className="flex gap-1.5">
         {r.ok ? <Check size={14} className="text-brand mt-0.5 shrink-0" /> : <X size={14} className="text-ink-3 mt-0.5 shrink-0" />}<span>{lang === 'en' ? r.en : r.ar}</span></li>)}</ul>
         <p className="text-[11.5px] text-ink-3 mt-2">{L('استرشادية فقط — لا تدخل فيها الجنس أو العمر أو الجنسية أو الصورة، ولا تتأثر بالاشتراك المميّز.', 'Guidance only — gender, age, nationality and photo are not used, and featured status does not change it.')}</p></Panel>}
-      <Sec t={L('التعليم', 'Education')}>{c.education.map((e, i) => <li key={i}>{bi(DEGREES[e.degree], lang)} — <b>{e.major}</b>، {e.institution}{e.year ? ` · ${e.year}` : ''}{e.verified && <span className="text-brand text-[12px] font-semibold"> <BadgeCheck size={12} className="inline" /> {L('موثّق من المعهد', 'Institute-verified')}</span>}</li>)}</Sec>
-      <Sec t={L('الخبرة والتدريب والتطوع', 'Experience')}>{c.experience.map((e, i) => <li key={i}><b>{e.role}</b> <span className="text-ink-3">({bi(EXP_TYPES[e.type], lang)} · {yrs(e.months, L)}{e.current ? L(' · حالياً', ' · current') : ''})</span>{e.description && <div className="text-ink-2">{e.description}</div>}</li>)}</Sec>
+      <Sec t={L('التعليم', 'Education')}>{c.education.map((e, i) => <li key={i}>{bi(DEGREES[e.degree], lang)} — <b>{tx(e, 'major', lang)}</b>{L('، ', ', ')}{tx(e, 'institution', lang)}{e.year ? ` · ${e.year}` : ''}{e.verified && <span className="text-brand text-[12px] font-semibold"> <BadgeCheck size={12} className="inline" /> {L('موثّق من المعهد', 'Institute-verified')}</span>}</li>)}</Sec>
+      <Sec t={L('الخبرة والتدريب والتطوع', 'Experience')}>{c.experience.map((e, i) => <li key={i}><b>{tx(e, 'role', lang)}</b> <span className="text-ink-3">({bi(EXP_TYPES[e.type], lang)} · {yrs(e.months, L)}{e.current ? L(' · حالياً', ' · current') : ''})</span>{e.description && <div className="text-ink-2">{tx(e, 'description', lang)}</div>}</li>)}</Sec>
       {c.assessments.length > 0 && <Sec t={L('تقييمات الكفاءة', 'Competency assessments')}>{c.assessments.map((a, i) => <li key={i}><Medal size={12} className="inline text-info" /> <b>{a.skill}</b> — <span className="num">{a.score}/100</span> · {bi(a.by, lang)} · {fmtDate(a.on, lang)}</li>)}</Sec>}
-      <Sec t={L('المهارات', 'Skills')}><li className="flex flex-wrap gap-1.5 list-none">{c.skills.map(s => <span key={s.name} className="px-2 py-0.5 rounded-full bg-sub text-[12px]">{s.name} · {bi(SKILL_LEVELS[s.level - 1], lang)}</span>)}</li></Sec>
-      <Sec t={L('اللغات', 'Languages')}><li>{c.languages.map(l => `${l.lang} (${bi(LANG_LEVELS[l.level], lang)})`).join(' · ') || '—'}</li></Sec>
-      {!!c.courses?.length && <Sec t={L('الدورات', 'Courses')}>{c.courses.map((x, i) => <li key={i}>{x.title}{x.org ? ` — ${x.org}` : ''}{x.year ? ` · ${x.year}` : ''}</li>)}</Sec>}
-      {!!c.projects?.length && <Sec t={L('المشاريع', 'Projects')}>{c.projects.map((x, i) => <li key={i}><b>{x.title}</b>{x.description ? ` — ${x.description}` : ''}</li>)}</Sec>}
+      <Sec t={L('المهارات', 'Skills')}><li className="flex flex-wrap gap-1.5 list-none">{c.skills.map(s => <span key={s.name} className="px-2 py-0.5 rounded-full bg-sub text-[12px]">{skillName(s, lang)} · {bi(SKILL_LEVELS[s.level - 1], lang)}</span>)}</li></Sec>
+      <Sec t={L('اللغات', 'Languages')}><li>{c.languages.map(l => `${langName(l, lang)} (${bi(LANG_LEVELS[l.level], lang)})`).join(' · ') || '—'}</li></Sec>
+      {!!c.courses?.length && <Sec t={L('الدورات', 'Courses')}>{c.courses.map((x, i) => <li key={i}>{tx(x, 'title', lang)}{x.org ? ` — ${x.org}` : ''}{x.year ? ` · ${x.year}` : ''}</li>)}</Sec>}
+      {!!c.projects?.length && <Sec t={L('المشاريع', 'Projects')}>{c.projects.map((x, i) => <li key={i}><b>{tx(x, 'title', lang)}</b>{x.description ? ` — ${tx(x, 'description', lang)}` : ''}</li>)}</Sec>}
       <Sec t={L('يبحث عن', 'Looking for')}><li>{c.preferences.roles.join('، ') || '—'}</li><li>{c.preferences.contracts.map(k => bi(CONTRACTS[k], lang)).join(' · ')}</li>
         <li>{c.preferences.governorates.map(g => bi(g, lang)).join('، ')}{c.preferences.relocate ? L(' — مستعد للانتقال', ' — will relocate') : ''}</li>
         {c.preferences.available_from && <li>{L('متاح من', 'Available from')} {fmtDate(c.preferences.available_from, lang)}</li>}</Sec>

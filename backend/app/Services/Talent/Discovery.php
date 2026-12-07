@@ -104,8 +104,8 @@ class Discovery
 
     private static function haystack(TalentProfile $p): string
     {
-        $bits = [$p->headline, $p->headline_en, ...array_column($p->skills ?? [], 'name'), ...array_column($p->education ?? [], 'major'),
-            ...array_column($p->experience ?? [], 'role'), ...($p->preferences['roles'] ?? []), ...array_column($p->courses ?? [], 'title'), ...array_column($p->projects ?? [], 'title')];
+        $bits = [$p->headline, $p->headline_en, ...array_column($p->skills ?? [], 'name'), ...array_column($p->skills ?? [], 'name_en'), ...array_column($p->education ?? [], 'major'),
+            ...array_column($p->education ?? [], 'major_en'), ...array_column($p->experience ?? [], 'role'), ...array_column($p->experience ?? [], 'role_en'), ...($p->preferences['roles'] ?? []), ...array_column($p->courses ?? [], 'title'), ...array_column($p->projects ?? [], 'title')];
         return implode(' ', array_map(fn ($t) => implode(' ', Text::terms((string) $t)), $bits));
     }
 
@@ -114,20 +114,20 @@ class Discovery
     {
         $gov = fn ($c) => ($g = CodeCatalog::GOVERNORATES[$c] ?? null) ? ['code' => $c, 'ar' => $g[0], 'en' => $g[1]] : null;
         $edu = collect($p->education ?? [])->sortByDesc(fn ($e) => self::DEGREE_RANK[$e['degree']] ?? 0)->values();
-        $exp = array_map(fn ($e) => ['type' => $e['type'], 'role' => $e['role'], 'months' => self::months($e), 'current' => (bool) ($e['current'] ?? false)]
-            + ($full ? ['description' => $e['description'] ?? null] : []), $p->experience ?? []);
+        $exp = array_map(fn ($e) => ['type' => $e['type'], 'role' => $e['role'], 'role_en' => $e['role_en'] ?? null, 'months' => self::months($e), 'current' => (bool) ($e['current'] ?? false)]
+            + ($full ? ['description' => $e['description'] ?? null, 'description_en' => $e['description_en'] ?? null] : []), $p->experience ?? []);
         $pref = $p->preferences ?? [];
         $out = ['id' => $p->id, 'alias' => 'TAL-'.str_pad((string) $p->id, 5, '0', STR_PAD_LEFT), 'headline' => ['ar' => $p->headline ?: $p->headline_en, 'en' => $p->headline_en ?: $p->headline],
-            'governorate' => $gov($p->governorate), 'education' => $edu->map(fn ($e) => ['degree' => $e['degree'], 'major' => $e['major'], 'institution' => $e['institution'], 'year' => $e['year'] ?? null, 'ongoing' => (bool) ($e['ongoing'] ?? false),
+            'governorate' => $gov($p->governorate), 'education' => $edu->map(fn ($e) => ['degree' => $e['degree'], 'major' => $e['major'], 'major_en' => $e['major_en'] ?? null, 'institution' => $e['institution'], 'institution_en' => $e['institution_en'] ?? null, 'year' => $e['year'] ?? null, 'ongoing' => (bool) ($e['ongoing'] ?? false),
                 'verified' => collect(Institutes::badges($p))->contains(fn ($b) => Institutes::same($b['entry'], $e))])->all(),
             'experience' => $exp, 'experience_months' => array_sum(array_column(array_filter($exp, fn ($e) => $e['type'] === 'work'), 'months')),
-            'skills' => $p->skills ?? [], 'languages' => $p->languages ?? [],
+            'skills' => $p->skills ?? [], 'languages' => array_map(fn ($l) => $l + ['code' => null, 'lang_en' => ($c = $l['code'] ?? null) ? (Terms::LANGS[$c][1] ?? null) : null], $p->languages ?? []),
             'preferences' => ['roles' => $pref['roles'] ?? [], 'contracts' => $pref['contracts'] ?? [], 'governorates' => array_values(array_filter(array_map($gov, $pref['governorates'] ?? []))),
                 'relocate' => (bool) ($pref['relocate'] ?? false), 'available_from' => $pref['available_from'] ?? null],
             'completeness' => $p->completeness, 'premium' => $p->isPremium(), 'updated_at' => $p->updated_at?->toIso8601String(),
             'assessments' => Windows::assessments($p),
             'verified' => array_map(fn ($b) => ['index' => $b['index'], 'level' => $b['level'], 'institution' => $b['institution'], 'honors' => $b['honors']], Institutes::badges($p))];
-        if ($full) $out += ['courses' => $p->courses ?? [], 'projects' => array_map(fn ($x) => ['title' => $x['title'], 'description' => $x['description'] ?? null], $p->projects ?? [])];
+        if ($full) $out += ['courses' => $p->courses ?? [], 'projects' => array_map(fn ($x) => ['title' => $x['title'], 'title_en' => $x['title_en'] ?? null, 'description' => $x['description'] ?? null, 'description_en' => $x['description_en'] ?? null], $p->projects ?? [])];
         return $out;
     }
 
@@ -140,13 +140,13 @@ class Discovery
         $reasons = [];
         // المهارات: نسبة مهارات الملف الموجودة في نص الشاغر (مهارة واحدة على الأقل من كلماتها)
         $skills = $p->skills ?? [];
-        $hit = array_values(array_filter($skills, fn ($s) => (bool) array_intersect(Text::terms($s['name']), array_keys($req))));
+        $hit = array_values(array_filter($skills, fn ($s) => (bool) array_intersect(Text::terms($s['name'].' '.($s['name_en'] ?? '')), array_keys($req))));
         $sk = $skills ? min(1, count($hit) / max(1, min(count($skills), 5))) : 0;
         if ($hit) $reasons[] = ['ok' => true, 'ar' => 'مهارات مطلوبة: '.implode('، ', array_column($hit, 'name')), 'en' => 'Required skills: '.implode(', ', array_column($hit, 'name'))];
         else $reasons[] = ['ok' => false, 'ar' => 'لا توجد مهارات مطابقة لنص الوظيفة', 'en' => 'No skills match the job text'];
         // المسمى: الوظائف التي يبحث عنها أو أدوار خبرته مقابل مسمى الشاغر
         $title = array_flip(Text::terms($job->title_ar.' '.$job->title_en));
-        $roles = [...($p->preferences['roles'] ?? []), ...array_column($p->experience ?? [], 'role'), ...array_column($p->education ?? [], 'major')];
+        $roles = [...($p->preferences['roles'] ?? []), ...array_column($p->experience ?? [], 'role'), ...array_filter(array_column($p->experience ?? [], 'role_en')), ...array_column($p->education ?? [], 'major'), ...array_filter(array_column($p->education ?? [], 'major_en'))];
         $roleHit = collect($roles)->first(fn ($r) => (bool) array_intersect(Text::terms($r), array_keys($title)));
         $ro = $roleHit ? 1 : 0;
         $reasons[] = $roleHit ? ['ok' => true, 'ar' => "قريب من المسمى: {$roleHit}", 'en' => "Close to the title: {$roleHit}"] : ['ok' => false, 'ar' => 'لم يذكر مسمى قريباً', 'en' => 'No close role mentioned'];
@@ -159,7 +159,7 @@ class Discovery
         $pl = ! $jg || $p->governorate === $jg || in_array($jg, $p->preferences['governorates'] ?? [], true) ? 1 : (! empty($p->preferences['relocate']) ? 0.7 : 0);
         $reasons[] = ['ok' => $pl >= 0.7, 'ar' => $pl === 1 ? 'المكان مناسب' : ($pl > 0 ? 'مستعد للانتقال' : 'خارج المحافظات التي يفضلها'), 'en' => $pl === 1 ? 'Location fits' : ($pl > 0 ? 'Willing to relocate' : 'Outside preferred governorates')];
         // اللغات: الإنكليزية بمستوى جيد فأعلى
-        $en = collect($p->languages ?? [])->first(fn ($l) => in_array(Text::norm($l['lang']), ['english', 'الانكليزيه', 'الانجليزيه', 'انكليزي', 'انجليزي'], true));
+        $en = collect($p->languages ?? [])->first(fn ($l) => ($l['code'] ?? null) === 'en' || Terms::langCode($l['lang'] ?? null) === 'en');
         $lg = $en ? (in_array($en['level'], ['good', 'fluent', 'native'], true) ? 1 : 0.5) : 0;
         $reasons[] = ['ok' => $lg >= 1, 'ar' => $en ? 'الإنكليزية: '.['basic' => 'مبتدئ', 'good' => 'جيد', 'fluent' => 'طليق', 'native' => 'اللغة الأم'][$en['level']] : 'لم يذكر الإنكليزية', 'en' => $en ? 'English: '.$en['level'] : 'No English listed'];
         $total = array_sum($w) ?: 100;

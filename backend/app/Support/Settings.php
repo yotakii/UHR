@@ -363,6 +363,15 @@ class Settings
         // UHR TALENT (29a): «جواز الموهبة» + «الظهور المميّز» بدفع يدوي. الباقات بمبلغ 0 أو بلا حساب بنكي = الاشتراك غير متاح بعد
         'talent' => [
             'enabled' => true, 'min_age' => 18, 'consent_version' => '1.0', 'publish_min' => 60,
+            // أسباب حذف الملف المهني (ملاحظة العميل) — «other» يتطلب توضيحاً
+            'delete_reasons' => [
+                ['key' => 'found_job', 'ar' => 'وجدت عملاً', 'en' => 'I found a job'],
+                ['key' => 'no_offers', 'ar' => 'لم تصلني فرص مناسبة', 'en' => 'I did not get suitable opportunities'],
+                ['key' => 'privacy', 'ar' => 'مخاوف تتعلق بالخصوصية', 'en' => 'Privacy concerns'],
+                ['key' => 'too_many', 'ar' => 'كثرة الطلبات أو الرسائل', 'en' => 'Too many requests or messages'],
+                ['key' => 'duplicate', 'ar' => 'لدي حساب آخر', 'en' => 'I have another account'],
+                ['key' => 'other', 'ar' => 'سبب آخر', 'en' => 'Another reason'],
+            ],
             'premium' => [
                 'enabled' => true, 'remind_days' => 7,
                 'packages' => [
@@ -374,14 +383,21 @@ class Settings
                 'qr_file_id' => null,
             ],
             // 29b: طلبات التعارف (المهلة، المنع بعد الرفض، أقصى نسبة بين حدّي الراتب) وسقوف الجهة اليومية
-            'intro' => ['expire_days' => 7, 'remind_hours' => 48, 'block_days' => 90, 'salary_ratio' => 2, 'daily_views' => 200, 'daily_intros' => 30, 'open_registration' => true],
+            // block_contacts: منع الهواتف والبريد والروابط وحسابات المراسلة في رسالة التعارف ونصوص البطاقة المجهولة (حماية العمولة)
+            'intro' => ['expire_days' => 7, 'remind_hours' => 48, 'block_days' => 90, 'salary_ratio' => 2, 'daily_views' => 200, 'daily_intros' => 30, 'open_registration' => true, 'block_contacts' => true],
+            // تأكيد بريد حساب الملف المهني قبل أول دخول: مدة صلاحية الرابط، وحذف التسجيلات غير المؤكدة بعد N يوماً
+            'verify' => ['required' => true, 'hours' => 48, 'purge_days' => 7],
             // ملاءمة الملف لوظيفة الجهة (مفسّرة، المجموع 100) — بلا جنس ولا عمر ولا جنسية ولا صورة ولا اسم
             // 29d: الاتفاقية الافتراضية لأي جهة (تُعدَّل لكل جهة): نسبة من الراتب السنوي أو مبلغ ثابت، سقف، حماية وضمان، ومهلة السداد
             'commission' => ['fee_model' => 'percent', 'fee_value' => 8, 'cap' => 0, 'currency' => 'USD', 'protection_days' => 180, 'guarantee_days' => 90, 'payment_days' => 30],
             'reports' => ['k_min' => 10],   // 29e: أصغر مجموعة تظهر في التقارير المجمّعة (k-anonymity)
             'match' => ['skills' => 40, 'role' => 20, 'degree' => 15, 'place' => 15, 'languages' => 10],
-            'skills' => ['خدمة العملاء', 'الاستقبال الفندقي', 'إدارة الحجوزات', 'خدمة الطعام والمشروبات', 'التدبير الفندقي', 'تنظيم الفعاليات', 'الطهي', 'المبيعات',
-                'Microsoft Excel', 'Microsoft Word', 'المحاسبة', 'التسويق الرقمي', 'التصميم الغرافيكي', 'البرمجة', 'إدارة المشاريع', 'التواصل', 'العمل ضمن فريق', 'حل المشكلات'],
+            // اقتراحات المهارات ثنائية اللغة (تظهر بلغة الواجهة وتُحفظ بالاسمين لتصلح السيرة الإنكليزية)
+            'skills' => [['ar' => 'خدمة العملاء', 'en' => 'Customer service'], ['ar' => 'الاستقبال الفندقي', 'en' => 'Hotel front desk'], ['ar' => 'إدارة الحجوزات', 'en' => 'Reservations management'],
+                ['ar' => 'خدمة الطعام والمشروبات', 'en' => 'Food and beverage service'], ['ar' => 'التدبير الفندقي', 'en' => 'Housekeeping'], ['ar' => 'تنظيم الفعاليات', 'en' => 'Event planning'],
+                ['ar' => 'الطهي', 'en' => 'Cooking'], ['ar' => 'المبيعات', 'en' => 'Sales'], ['ar' => 'مايكروسوفت إكسل', 'en' => 'Microsoft Excel'], ['ar' => 'مايكروسوفت وورد', 'en' => 'Microsoft Word'],
+                ['ar' => 'المحاسبة', 'en' => 'Accounting'], ['ar' => 'التسويق الرقمي', 'en' => 'Digital marketing'], ['ar' => 'التصميم الغرافيكي', 'en' => 'Graphic design'], ['ar' => 'البرمجة', 'en' => 'Programming'],
+                ['ar' => 'إدارة المشاريع', 'en' => 'Project management'], ['ar' => 'التواصل', 'en' => 'Communication'], ['ar' => 'العمل ضمن فريق', 'en' => 'Teamwork'], ['ar' => 'حل المشكلات', 'en' => 'Problem solving']],
         ],
         'mail' => ['host' => '', 'port' => 587, 'encryption' => 'tls', 'username' => '', 'password' => '', 'from_address' => '', 'from_name' => 'UHR', 'log_days' => 90],
         'portal' => [

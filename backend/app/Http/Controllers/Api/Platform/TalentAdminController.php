@@ -38,7 +38,19 @@ class TalentAdminController extends Controller
                 'published' => TalentProfile::where('status', 'published')->count(), 'premium' => TalentProfile::where('premium_until', '>', now())->count(),
                 'paid_month' => TalentPremiumRequest::where('status', 'paid')->where('decided_at', '>=', $month)->selectRaw('currency, sum(paid_amount) as total')->groupBy('currency')->pluck('total', 'currency')],
             'governorates' => Passport::governorates(),
+            // أسباب حذف الملفات خلال 90 يوماً (للمنصة فقط)
+            'deletions' => self::deletions(),
         ]]);
+    }
+
+    private static function deletions(): array
+    {
+        $rows = \App\Models\AuditLog::where('action', 'talent.deleted')->where('at', '>=', now()->subDays(90))->latest('at')->get(['after', 'at']);
+        $labels = collect(Passport::cfg()['delete_reasons'])->keyBy('key');
+        $by = $rows->groupBy(fn ($r) => $r->after['reason'] ?? 'unknown')->map->count();
+        return ['total' => $rows->count(),
+            'reasons' => $by->map(fn ($n, $k) => ['key' => $k, 'ar' => $labels[$k]['ar'] ?? 'غير محدد', 'en' => $labels[$k]['en'] ?? 'Not given', 'count' => $n])->sortByDesc('count')->values(),
+            'notes' => $rows->filter(fn ($r) => ! empty($r->after['note']))->take(10)->map(fn ($r) => ['reason' => $r->after['reason'] ?? null, 'note' => $r->after['note'], 'at' => $r->at?->toIso8601String()])->values()];
     }
 
     public function decide(Request $request, int $id): JsonResponse
@@ -56,9 +68,27 @@ class TalentAdminController extends Controller
     // 29b — تسجيل جهات التوظيف وسجل التعارف
     public function employers(Request $request): JsonResponse
     {
-        $s = $request->validate(['status' => ['nullable', 'in:pending,approved,rejected,all']])['status'] ?? 'pending';
-        $rows = \App\Models\TalentEmployerRequest::with('company')->when($s !== 'all', fn ($q) => $q->where('status', $s))->latest('id')->limit(300)->get();
-        return response()->json(['data' => $rows->map(fn ($r) => \App\Services\Talent\Employers::row($r))->values(), 'pending' => \App\Models\TalentEmployerRequest::where('status', 'pending')->count()]);
+        $v = $request->validate(['status' => ['nullable', 'in:open,pending,reviewing,info,approved,rejected,all'], 'q' => ['nullable', 'string', 'max:100']]);
+        $s = $v['status'] ?? 'open';
+        $q = trim((string) ($v['q'] ?? ''));
+        $rows = \App\Models\TalentEmployerRequest::with('company')
+            ->when($s === 'open', fn ($x) => $x->whereIn('status', \App\Models\TalentEmployerRequest::OPEN))
+            ->when(! in_array($s, ['open', 'all'], true), fn ($x) => $x->where('status', $s))
+            ->when($q !== '', fn ($x) => $x->where(fn ($w) => $w->where('ref', 'ilike', "%{$q}%")->orWhere('name_ar', 'ilike', "%{$q}%")->orWhere('name_en', 'ilike', "%{$q}%")->orWhere('email', 'ilike', "%{$q}%")))
+            ->latest('id')->limit(300)->get();
+        return response()->json(['data' => $rows->map(fn ($r) => \App\Services\Talent\Employers::row($r))->values(),
+            'pending' => \App\Models\TalentEmployerRequest::whereIn('status', ['pending', 'reviewing'])->count()]);
+    }
+
+    public function reviewEmployer(Request $request, \App\Services\Talent\Employers $employers, int $id): JsonResponse
+    {
+        return response()->json(['data' => \App\Services\Talent\Employers::row($employers->review(\App\Models\TalentEmployerRequest::findOrFail($id), $request->user()))]);
+    }
+
+    public function infoEmployer(Request $request, \App\Services\Talent\Employers $employers, int $id): JsonResponse
+    {
+        $v = $request->validate(['note' => ['required', 'string', 'max:1000']]);
+        return response()->json(['data' => \App\Services\Talent\Employers::row($employers->askInfo(\App\Models\TalentEmployerRequest::findOrFail($id), $request->user(), $v['note']))]);
     }
 
     public function approveEmployer(Request $request, \App\Services\Talent\Employers $employers, \App\Services\Platform\CompanyProvisioner $prov, int $id): JsonResponse

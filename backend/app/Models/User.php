@@ -19,7 +19,7 @@ class User extends Authenticatable
     use Auditable, Notifiable;
 
     protected $guarded = ['id'];
-    protected $hidden = ['password', 'remember_token', 'invite_hash'];
+    protected $hidden = ['password', 'remember_token', 'invite_hash', 'email_verify_hash'];
 
     /** أدوار لوحة الإدارة (مسؤول التوظيف يدخل نفس الإطار بمجموعة التوظيف فقط — SRS §10.2) */
     public const ADMIN_ROLES = ['admin', 'hr_director', 'hr_officer', 'finance', 'executive', 'ceo', 'recruiter'];
@@ -33,6 +33,8 @@ class User extends Authenticatable
             'must_change_password' => 'boolean',
             'active' => 'boolean',
             'locked_until' => 'datetime',
+            'email_verified_at' => 'datetime',
+            'email_verify_expires_at' => 'datetime',
             'last_login_at' => 'datetime',
             'invite_expires_at' => 'datetime',
             'invited_at' => 'datetime',

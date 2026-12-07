@@ -12,7 +12,7 @@ class TalentProfile extends Model
     {
         return ['dob' => 'date', 'education' => 'array', 'experience' => 'array', 'skills' => 'array', 'languages' => 'array', 'courses' => 'array',
             'projects' => 'array', 'preferences' => 'array', 'consents' => 'array', 'published_at' => 'datetime', 'premium_until' => 'datetime',
-            'premium_alerted_at' => 'datetime'];
+            'premium_alerted_at' => 'datetime', 'en_at' => 'datetime', 'en_auto' => 'array'];
     }
 
     public function user(): BelongsTo { return $this->belongsTo(User::class); }

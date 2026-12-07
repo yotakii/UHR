@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { BadgeCheck, Building2, EyeOff, FileUser, GraduationCap, Handshake, Loader2, MapPin, ShieldCheck, Sparkles, UserPlus, Users } from 'lucide-react'
+import { BadgeCheck, MailCheck, Link2Off, Building2, EyeOff, FileUser, GraduationCap, Handshake, Loader2, MapPin, ShieldCheck, Sparkles, UserPlus, Users } from 'lucide-react'
 import { useL, useLang, bi } from '../../lib/store'
 import { useMe } from '../../lib/session'
 import { navigate, useRoute } from '../../lib/router'
 import { setMeta } from '../../lib/seo'
 import { ApiError } from '../../lib/api'
-import { WINDOW_PHASE, useCohortInfo, usePublicWindows, useTalentLanding, useTalentRegister } from '../../lib/talent'
+import { WINDOW_PHASE, useCohortInfo, usePublicWindows, useResendVerify, useTalentLanding, useTalentRegister, useTalentVerify } from '../../lib/talent'
 import { Btn, Field, Panel } from '../../ui/kit'
 import { PasswordFields, passwordOk } from '../../ui/password'
 
@@ -104,18 +104,22 @@ export function TalentJoin() {
   const lang = useLang()
   const inv = useCohortInfo(cohort).data
   const next = cohort ? `/my/passport?cohort=${cohort}` : '/my/passport'
-  const [v, setV] = useState({ name: '', name_en: '', email: '', password: '', password_confirmation: '', agree: false, adult: false })
+  const [v, setV] = useState({ name: '', family_name: '', name_en: '', email: '', password: '', password_confirmation: '', agree: false, adult: false })
+  const [sent, setSent] = useState<{ email: string; hours: number } | null>(null)
   useEffect(() => { if (me?.portal === 'candidate') navigate(next) }, [me, next])
   const err = reg.error instanceof ApiError ? reg.error : null
-  const ok = v.name.trim().length >= 3 && /.+@.+\..+/.test(v.email) && passwordOk(v) && v.agree && v.adult
+  const ok = v.name.trim().length >= 2 && v.family_name.trim().length >= 2 && !/[؀-ۿ]/.test(v.name_en) && /.+@.+\..+/.test(v.email) && passwordOk(v) && v.agree && v.adult
+  if (sent) return <div className="max-w-lg mx-auto px-5 py-10"><CheckInbox email={sent.email} hours={sent.hours} /></div>
   if (me && me.portal !== 'candidate') return <div className="max-w-lg mx-auto px-5 py-10"><Panel><p className="text-ink-2">{L('أنت مسجّل بحساب شركة. الملف المهني متاح لحسابات الباحثين عن عمل؛ سجّل الخروج أولاً لإنشاء حساب جديد.', 'You are signed in with a company account. Profiles are for job-seeker accounts — sign out first to create one.')}</p></Panel></div>
   return <div className="max-w-lg mx-auto px-5 py-8">
     <Panel title={L('أنشئ ملفك المهني', 'Create your profile')} sub={L('حساب واحد لملفك المهني ولطلبات التوظيف لدى كل الشركات.', 'One account for your profile and your job applications at every company.')}>
       {inv && <div className="mb-3 rounded-xl border border-brand/40 bg-brand-soft/40 px-3 py-2 text-[13px]">{L('دعوة من', 'Invitation from')} <b>{bi(inv.institution, lang)}</b> — {inv.cohort}. {L('بعد إنشاء ملفك اطلب توثيق مؤهلك برقمك الجامعي.', 'After creating your profile, request verification with your student number.')}</div>}
       {land && !land.enabled ? <p className="text-ink-2">{L('التسجيل متوقف حالياً.', 'Sign-up is currently closed.')}</p> :
-      <form className="space-y-3" onSubmit={e => { e.preventDefault(); if (ok) reg.mutate({ ...v, name: v.name.trim(), name_en: v.name_en.trim() || undefined }, { onSuccess: () => navigate(next) }) }}>
-        <Field req label={L('الاسم الكامل', 'Full name')} error={err?.field('name')}><input className="field" value={v.name} maxLength={120} onChange={e => setV({ ...v, name: e.target.value })} autoFocus /></Field>
-        <Field label={L('الاسم بالإنكليزية (اختياري)', 'Name in English (optional)')}><input className="field ltr text-start" value={v.name_en} maxLength={120} onChange={e => setV({ ...v, name_en: e.target.value })} /></Field>
+      <form className="space-y-3" onSubmit={e => { e.preventDefault(); if (ok) reg.mutate({ ...v, email: v.email.trim(), name: v.name.trim(), family_name: v.family_name.trim(), name_en: v.name_en.trim() || undefined, after: next }, { onSuccess: r => r.verify ? setSent({ email: r.email ?? v.email.trim(), hours: r.hours ?? 48 }) : navigate(next) }) }}>
+        <div className="grid grid-cols-2 gap-3">
+          <Field req label={L('الاسم', 'First name')} error={err?.field('name')}><input className="field" value={v.name} maxLength={60} autoComplete="given-name" onChange={e => setV({ ...v, name: e.target.value })} autoFocus /></Field>
+          <Field req label={L('الكنية', 'Family name')} error={err?.field('family_name')}><input className="field" value={v.family_name} maxLength={60} autoComplete="family-name" onChange={e => setV({ ...v, family_name: e.target.value })} /></Field></div>
+        <Field label={L('الاسم بالإنكليزية (اختياري)', 'Name in English (optional)')} error={err?.field('name_en') ?? (/[؀-ۿ]/.test(v.name_en) ? L('اكتب الاسم بالأحرف الإنكليزية.', 'Write the name in English letters.') : undefined)}><input className="field ltr text-start" value={v.name_en} maxLength={120} autoComplete="uhr-name-en" name="uhr_name_en" lang="en" onChange={e => setV({ ...v, name_en: e.target.value })} /></Field>
         <Field req label={L('البريد الإلكتروني', 'Email')} error={err?.field('email')}><input type="email" className="field ltr text-start" value={v.email} onChange={e => setV({ ...v, email: e.target.value })} autoComplete="email" /></Field>
         <PasswordFields label={L('كلمة المرور', 'Password')} v={v} set={(k, x) => setV({ ...v, [k]: x })} errs={{ password: err?.field('password') }} />
         <label className="flex gap-2 text-[13px]"><input type="checkbox" checked={v.agree} onChange={e => setV({ ...v, agree: e.target.checked })} className="mt-1" />
@@ -127,5 +131,50 @@ export function TalentJoin() {
         <p className="text-[13px] text-ink-3 text-center">{L('لديك حساب؟', 'Have an account?')} <a href="/login" className="text-brand underline">{L('سجّل الدخول', 'Sign in')}</a></p>
       </form>}
     </Panel>
+  </div>
+}
+
+/** «تحقق من بريدك»: بعد إنشاء الحساب، ومن شاشة الدخول لحساب لم يؤكَّد بريده */
+export function CheckInbox({ email, hours }: { email: string; hours?: number }) {
+  const L = useL()
+  const resend = useResendVerify()
+  return <Panel>
+    <div className="text-center space-y-3 py-2">
+      <div className="mx-auto w-12 h-12 rounded-full bg-brand-soft text-brand grid place-items-center"><MailCheck size={22} /></div>
+      <h2 className="text-[18px] font-bold">{L('تحقق من بريدك الإلكتروني', 'Check your email')}</h2>
+      <p className="text-ink-2 text-[14px]">{L('أرسلنا رابط تأكيد إلى', 'We sent a confirmation link to')} <b className="ltr inline-block">{email}</b>. {L('افتح الرابط لتفعيل حسابك وبدء ملفك المهني.', 'Open it to activate your account and start your profile.')}</p>
+      {hours ? <p className="text-ink-3 text-[13px]">{L(`صلاحية الرابط ${hours} ساعة. لا يمكن الدخول قبل تأكيد البريد، وتُحذف الحسابات غير المؤكدة تلقائياً بعد مدة.`, `The link is valid for ${hours} hours. You cannot sign in before confirming, and unconfirmed accounts are removed automatically after a while.`)}</p> : null}
+      <p className="text-ink-3 text-[13px]">{L('لم تصلك الرسالة؟ تحقق من مجلد الرسائل غير المرغوب فيها، أو اطلب رابطاً جديداً.', 'No email? Check your spam folder, or ask for a new link.')}</p>
+      {resend.isSuccess ? <div role="status" className="text-[13px] text-brand bg-brand-soft rounded px-3 py-2">{resend.data.message}</div>
+        : <Btn onClick={() => resend.mutate(email)} disabled={resend.isPending} icon={resend.isPending ? <Loader2 size={15} className="animate-spin" /> : <MailCheck size={15} />}>{L('إرسال رابط جديد', 'Send a new link')}</Btn>}
+      {resend.error instanceof ApiError && <div role="alert" className="text-[13px] text-danger">{resend.error.message}</div>}
+    </div>
+  </Panel>
+}
+
+/** فتح رابط تأكيد البريد: يؤكد الحساب ويسجّل الدخول ثم يتابع إلى الملف المهني */
+export function TalentVerify({ token }: { token: string }) {
+  const L = useL()
+  const v = useTalentVerify()
+  const [email, setEmail] = useState('')
+  const resend = useResendVerify()
+  useEffect(() => { if (token && v.isIdle) v.mutate(token, { onSuccess: r => navigate(r.after || '/my/passport') }) }, [token]) // eslint-disable-line react-hooks/exhaustive-deps
+  const err = v.error instanceof ApiError ? v.error : null
+  useEffect(() => { const e = err?.data?.email; if (typeof e === 'string') setEmail(e) }, [err])
+  return <div className="max-w-lg mx-auto px-5 py-10">
+    {!v.error ? <Panel><div className="flex items-center justify-center gap-2 py-6 text-ink-2"><Loader2 size={18} className="animate-spin" />{L('جارٍ تأكيد بريدك…', 'Confirming your email…')}</div></Panel>
+      : <Panel>
+        <div className="text-center space-y-3 py-2">
+          <div className="mx-auto w-12 h-12 rounded-full bg-danger-soft text-danger grid place-items-center"><Link2Off size={22} /></div>
+          <h2 className="text-[18px] font-bold">{err?.code === 'verify_expired' ? L('انتهت صلاحية الرابط', 'The link has expired') : L('الرابط غير صالح', 'Invalid link')}</h2>
+          <p className="text-ink-2 text-[14px]">{err?.message ?? L('تعذّر الاتصال بالخادم.', 'Could not reach the server.')}</p>
+          {resend.isSuccess ? <div role="status" className="text-[13px] text-brand bg-brand-soft rounded px-3 py-2">{resend.data.message}</div>
+            : <form className="flex gap-2" onSubmit={e => { e.preventDefault(); if (email.trim()) resend.mutate(email.trim()) }}>
+              <input type="email" className="field ltr text-start flex-1" placeholder={L('بريدك الإلكتروني', 'Your email')} value={email} onChange={e => setEmail(e.target.value)} />
+              <Btn kind="primary" type="submit" disabled={!email.trim() || resend.isPending}>{L('رابط جديد', 'New link')}</Btn>
+            </form>}
+          <p className="text-[13px]"><a href="/login" className="text-brand underline">{L('تسجيل الدخول', 'Sign in')}</a></p>
+        </div>
+      </Panel>}
   </div>
 }

@@ -33,6 +33,7 @@ class TalentCommissionTest extends TestCase
         $this->seed(TestDataSeeder::class);
         Storage::fake('local');
         Notification::fake();
+        \App\Support\Settings::putPlatform('talent', ['verify' => ['required' => false]]);   // تأكيد البريد له اختباره الخاص (TalentNotesTest)
     }
 
     protected function tearDown(): void { Carbon::setTestNow(); parent::tearDown(); }
@@ -47,7 +48,7 @@ class TalentCommissionTest extends TestCase
     private function accepted(string $email, string $hr, string $slug): array
     {
         $this->postJson('/api/auth/logout');
-        $this->postJson('/api/public/talent/register', ['name' => 'سارة يوسف', 'email' => $email, 'password' => 'Talent#2026', 'password_confirmation' => 'Talent#2026', 'agree' => true, 'adult' => true])->assertCreated();
+        $this->postJson('/api/public/talent/register', ['name' => 'سارة', 'family_name' => 'يوسف', 'email' => $email, 'password' => 'Talent#2026', 'password_confirmation' => 'Talent#2026', 'agree' => true, 'adult' => true])->assertCreated();
         $p = TalentProfile::whereHas('user', fn ($u) => $u->where('email', $email))->firstOrFail();
         $p->update(['status' => 'published', 'phone' => '+963 944 111 222', 'education' => [['degree' => 'bachelor', 'institution' => 'جامعة دمشق', 'major' => 'إدارة أعمال', 'year' => 2025]],
             'consents' => ['profile' => ['at' => now()->toIso8601String(), 'version' => '1.0'], 'showcase' => ['at' => now()->toIso8601String(), 'version' => '1.0'], 'marketing' => null]]);

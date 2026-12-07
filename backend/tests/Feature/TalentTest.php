@@ -26,6 +26,7 @@ class TalentTest extends TestCase
         $this->seed(TestDataSeeder::class);
         Storage::fake('local');
         Notification::fake();
+        \App\Support\Settings::putPlatform('talent', ['verify' => ['required' => false]]);   // تأكيد البريد له اختباره الخاص (TalentNotesTest)
     }
 
     protected function tearDown(): void { Carbon::setTestNow(); parent::tearDown(); }
@@ -38,12 +39,12 @@ class TalentTest extends TestCase
 
     private function register(string $email = 'nour.talent@mail.sy'): void
     {
-        $this->postJson('/api/public/talent/register', ['name' => 'نور الخطيب', 'email' => $email, 'password' => 'Talent#2026', 'password_confirmation' => 'Talent#2026', 'agree' => true, 'adult' => true])->assertCreated();
+        $this->postJson('/api/public/talent/register', ['name' => 'نور', 'family_name' => 'الخطيب', 'email' => $email, 'password' => 'Talent#2026', 'password_confirmation' => 'Talent#2026', 'agree' => true, 'adult' => true])->assertCreated();
     }
 
     private function fill(): void
     {
-        $this->putJson('/api/me/talent', ['section' => 'personal', 'step' => 2, 'data' => ['name' => 'نور الخطيب', 'headline' => 'خريجة فندقة وضيافة', 'phone' => '+963 944 000 111',
+        $this->putJson('/api/me/talent', ['section' => 'personal', 'step' => 2, 'data' => ['name' => 'نور', 'family_name' => 'الخطيب', 'headline' => 'خريجة فندقة وضيافة', 'phone' => '+963 944 000 111',
             'dob' => '2003-05-01', 'governorate' => 'DAM', 'about' => 'خريجة المعهد التقاني للفندقة، أحب العمل مع الضيوف وتنظيم الفعاليات.']])->assertOk();
         $this->putJson('/api/me/talent', ['section' => 'education', 'data' => ['education' => [['degree' => 'diploma', 'institution' => 'المعهد التقاني للفندقة', 'major' => 'إدارة فندقية', 'year' => 2026]]]])->assertOk();
         $this->putJson('/api/me/talent', ['section' => 'skills', 'data' => ['skills' => [['name' => 'الاستقبال الفندقي', 'level' => 3], ['name' => 'Microsoft Excel', 'level' => 2], ['name' => 'الاستقبال الفندقي', 'level' => 1]]]])
@@ -56,13 +57,13 @@ class TalentTest extends TestCase
     public function test_passport_consents_publishing_and_privacy(): void
     {
         $this->getJson('/api/public/talent')->assertOk()->assertJsonPath('data.enabled', true)->assertJsonPath('data.premium', false);
-        $this->postJson('/api/public/talent/register', ['name' => 'نور', 'email' => 'x@mail.sy', 'password' => 'Talent#2026', 'password_confirmation' => 'Talent#2026'])->assertUnprocessable()
+        $this->postJson('/api/public/talent/register', ['name' => 'نور', 'family_name' => 'العلي', 'email' => 'x@mail.sy', 'password' => 'Talent#2026', 'password_confirmation' => 'Talent#2026'])->assertUnprocessable()
             ->assertJsonValidationErrors(['agree', 'adult']);
         $this->register();
         $this->getJson('/api/me/talent')->assertOk()->assertJsonPath('data.status', 'draft')->assertJsonPath('data.consents.showcase', null)
             ->assertJsonPath('data.consents.profile.version', '1.0');
         // العمر الأدنى من إعداد المنصة
-        $this->putJson('/api/me/talent', ['section' => 'personal', 'data' => ['name' => 'نور الخطيب', 'dob' => '2012-01-01']])->assertUnprocessable()->assertJsonValidationErrors(['dob']);
+        $this->putJson('/api/me/talent', ['section' => 'personal', 'data' => ['name' => 'نور', 'family_name' => 'الخطيب', 'dob' => '2012-01-01']])->assertUnprocessable()->assertJsonValidationErrors(['dob']);
         $this->putJson('/api/me/talent', ['section' => 'experience', 'data' => ['experience' => [['type' => 'work', 'org' => 'فندق', 'role' => 'متدربة', 'from' => '2025-06', 'to' => '2025-01']]]])
             ->assertUnprocessable();
         $this->fill();
@@ -94,10 +95,23 @@ class TalentTest extends TestCase
         $this->getJson('/api/me/talent')->assertForbidden();
         // الحذف بكلمة المرور
         $this->login('nour.talent@mail.sy', 'Talent#2026');
-        $this->deleteJson('/api/me/talent', ['password' => 'wrong'])->assertUnprocessable();
-        $this->deleteJson('/api/me/talent', ['password' => 'Talent#2026'])->assertOk();
+        // سبب الحذف إلزامي، و«سبب آخر» يحتاج توضيحاً
+        $this->deleteJson('/api/me/talent', ['password' => 'Talent#2026'])->assertUnprocessable()->assertJsonValidationErrors('reason');
+        $this->deleteJson('/api/me/talent', ['password' => 'Talent#2026', 'reason' => 'other'])->assertUnprocessable()->assertJsonValidationErrors('note');
+        $this->deleteJson('/api/me/talent', ['password' => 'wrong', 'reason' => 'found_job'])->assertUnprocessable()->assertJsonValidationErrors('password');
+        $this->deleteJson('/api/me/talent', ['password' => 'Talent#2026', 'reason' => 'other', 'note' => 'سأعود لاحقاً بعد التخرج'])->assertOk();
         $this->assertSame(0, TalentProfile::count());
         $this->assertTrue(User::where('email', 'nour.talent@mail.sy')->exists());
+        // المنصة ترى ملخص الأسباب
+        $this->login('platform@atmata.sy');
+        $this->getJson('/api/platform/talent')->assertOk()->assertJsonPath('data.deletions.total', 1)
+            ->assertJsonPath('data.deletions.reasons.0.key', 'other')->assertJsonPath('data.deletions.notes.0.note', 'سأعود لاحقاً بعد التخرج');
+        // قائمة الأسباب من إعدادات المنصة: «other» لا يُحذف
+        $cfg = $this->getJson('/api/platform/talent/settings')->assertOk()->json('data');
+        $this->putJson('/api/platform/talent/settings', ['delete_reasons' => [['key' => 'found_job', 'ar' => 'وجدت عملاً', 'en' => 'I found a job'], ['key' => 'moved', 'ar' => 'سافرت', 'en' => 'I moved abroad']]] + $cfg)
+            ->assertUnprocessable()->assertJsonValidationErrors('delete_reasons');
+        $this->putJson('/api/platform/talent/settings', ['delete_reasons' => [['key' => 'moved', 'ar' => 'سافرت', 'en' => 'I moved abroad'], ['key' => 'other', 'ar' => 'سبب آخر', 'en' => 'Other']]] + $cfg)->assertOk();
+        $this->assertSame(['moved', 'other'], array_column(\App\Services\Talent\Passport::cfg()['delete_reasons'], 'key'));
     }
 
     public function test_premium_request_manual_payment_and_reminder(): void
