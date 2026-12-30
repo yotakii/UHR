@@ -148,7 +148,7 @@ export interface GrantRow {
   user: { id: number; ar: string; en: string; email: string } | null; revoker: Bi | null; revoked_at: string | null; revoke_note: string | null
   steps: { id: number; level: number; role: Bi; status: string; by: Bi | null; note: string | null; at: string | null }[]; can_cancel: boolean
 }
-export const useMyGrants = (on = true) => useQuery({ queryKey: ['mfa-grants'], enabled: on, queryFn: () => api<{ data: GrantRow[]; needed: boolean; hours: number; departments: (Bi & { id: number })[] }>('/me/salary-access') })
+export const useMyGrants = (on = true) => useQuery({ queryKey: ['mfa-grants'], enabled: on, queryFn: () => api<{ data: GrantRow[]; needed: boolean; hours: number; idle: number; departments: (Bi & { id: number })[] }>('/me/salary-access') })
 const grantsChanged = () => { void queryClient.invalidateQueries({ queryKey: ['mfa-grants'] }); void queryClient.invalidateQueries({ queryKey: KEY }) }
 export const useRequestGrant = () => useMutation({ mutationFn: (v: { scope: 'all' | 'department'; department_id?: number | null; reason: string }) => api('/me/salary-access', { json: v }), onSuccess: grantsChanged })
 export const useCancelGrant = () => useMutation({ mutationFn: (id: number) => api(`/me/salary-access/${id}/cancel`, { json: {} }), onSuccess: grantsChanged })

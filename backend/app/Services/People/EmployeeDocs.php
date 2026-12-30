@@ -127,27 +127,66 @@ class EmployeeDocs
             ->orderByRaw('sign_due is null')->orderBy('sign_due')->get()->map(fn ($d) => self::row($d))->all();
     }
 
+    /**
+     * توقيع الموظف وبصمته (49، وتقرير العميل 1.11): يسجّلهما الموظف من حسابه فقط، ولمرة واحدة.
+     * المسجَّل من حساب آخر (قبل هذه القاعدة) لا يُعد مقفلاً: يسجّله الموظف بنفسه مرة.
+     */
     public static function biometricsOf(Employee $e): array
     {
         $sig = $e->signature_file_id ? StoredFile::find($e->signature_file_id) : null;
-        return ['signature' => \App\Support\Signature::dataUrl($sig), 'fingerprint_id' => $e->fingerprint_file_id, 'at' => $e->biometrics_at?->toIso8601String()];
+        $fin = $e->fingerprint_file_id ? StoredFile::find($e->fingerprint_file_id) : null;
+        $owner = User::where('employee_id', $e->id)->value('id');
+        return ['signature' => \App\Support\Signature::dataUrl($sig), 'fingerprint_id' => $e->fingerprint_file_id, 'at' => $e->biometrics_at?->toIso8601String(),
+            'signature_locked' => $sig && $owner && $sig->uploaded_by === $owner, 'fingerprint_locked' => $fin && $owner && $fin->uploaded_by === $owner,
+            'has_account' => (bool) $owner, 'can_reset' => (bool) (Settings::docs()['biometrics_reset'] ?? false)];
     }
 
-    /** توقيع الموظف وبصمته عند المباشرة (49): التوقيع من لوحة التوقيع، والبصمة صورة من الماسح */
+    /** من حساب الموظف نفسه: التوقيع من لوحة التوقيع والبصمة صورة من الماسح — لا يُستبدل المسجَّل */
     public function biometrics(Employee $e, ?string $signature, ?UploadedFile $finger, User $by): Employee
     {
-        $upd = [];
-        if ($signature) $upd['signature_file_id'] = \App\Support\Signature::store($signature)->id;
-        if ($finger) {
-            $ext = mb_strtolower($finger->getClientOriginalExtension());
-            if (! in_array($ext, ['png', 'jpg', 'jpeg', 'bmp', 'webp'], true)) throw ApiException::field('fingerprint', L::t('البصمة صورة PNG أو JPG.', 'The fingerprint must be a PNG or JPG image.'), 'bad_image');
-            $path = $finger->store('companies/'.Tenant::id().'/biometrics', 'local');
-            $upd['fingerprint_file_id'] = StoredFile::create(['disk' => 'local', 'path' => $path, 'name' => 'fingerprint-'.$e->code.'.'.$ext, 'size' => $finger->getSize(), 'mime' => $finger->getMimeType(), 'uploaded_by' => $by->id])->id;
-        }
-        if (! $upd) throw ApiException::field('signature', L::t('أضف التوقيع أو البصمة.', 'Add the signature or the fingerprint.'), 'required');
-        $e->update($upd + ['biometrics_at' => now()]);
-        $e->log('تسجيل '.(isset($upd['signature_file_id']) ? 'توقيع' : '').(count($upd) === 2 ? ' و' : '').(isset($upd['fingerprint_file_id']) ? 'بصمة' : '')." الموظف — {$by->displayName('ar')}", 'Employee signature/fingerprint recorded — '.$by->displayName('en'), 'ok');
-        Audit::record('employee.biometrics', $e, null, ['signature' => isset($upd['signature_file_id']), 'fingerprint' => isset($upd['fingerprint_file_id'])]);
+        if ($by->employee_id !== $e->id) throw new ApiException(L::t('يسجّل الموظف توقيعه وبصمته من حسابه فقط.', 'Employees record their signature and fingerprint from their own account only.'), 'owner_only', 403);
+        if (! $signature && ! $finger) throw ApiException::field('signature', L::t('أضف التوقيع أو البصمة.', 'Add the signature or the fingerprint.'), 'required');
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($e, $signature, $finger, $by) {
+            $e = Employee::whereKey($e->id)->lockForUpdate()->firstOrFail();
+            $now = self::biometricsOf($e);
+            foreach ([['signature', $signature, 'التوقيع مسجّل ولا يمكن تعديله.', 'Your signature is recorded and cannot be changed.'], ['fingerprint', $finger, 'البصمة مسجّلة ولا يمكن تعديلها.', 'Your fingerprint is recorded and cannot be changed.']] as [$k, $v, $ar, $en]) {
+                if ($v && $now["{$k}_locked"]) throw new ApiException(L::t($ar, $en), 'biometrics_locked', 409);
+            }
+            $upd = [];
+            if ($signature) $upd['signature_file_id'] = \App\Support\Signature::store($signature)->id;
+            if ($finger) {
+                $ext = mb_strtolower($finger->getClientOriginalExtension());
+                if (! in_array($ext, ['png', 'jpg', 'jpeg', 'bmp', 'webp'], true)) throw ApiException::field('fingerprint', L::t('البصمة صورة PNG أو JPG.', 'The fingerprint must be a PNG or JPG image.'), 'bad_image');
+                $path = $finger->store('companies/'.Tenant::id().'/biometrics', 'local');
+                $upd['fingerprint_file_id'] = StoredFile::create(['disk' => 'local', 'path' => $path, 'name' => 'fingerprint-'.$e->code.'.'.$ext, 'size' => $finger->getSize(), 'mime' => $finger->getMimeType(), 'uploaded_by' => $by->id])->id;
+            }
+            $e->update($upd + ['biometrics_at' => now()]);
+            $e->log('سجّل الموظف '.(isset($upd['signature_file_id']) ? 'توقيعه' : '').(count($upd) === 2 ? ' و' : '').(isset($upd['fingerprint_file_id']) ? 'بصمته' : '').' من حسابه', 'The employee recorded their signature/fingerprint from their own account', 'ok');
+            Audit::record('employee.biometrics', $e, null, ['signature' => isset($upd['signature_file_id']), 'fingerprint' => isset($upd['fingerprint_file_id'])]);
+            return $e;
+        });
+    }
+
+    /** طلب التسجيل من الموظف: إشعار يفتح صفحة وثائقه */
+    public function askBiometrics(Employee $e): void
+    {
+        $uid = User::where('employee_id', $e->id)->value('id');
+        if (! $uid) throw new ApiException(L::t('ليس للموظف حساب بعد. أنشئ حسابه أولاً ليسجّل توقيعه بنفسه.', 'This employee has no account yet. Create it first so they can record their signature.'), 'no_account', 409);
+        Notify::user($uid, 'سجّل توقيعك وبصمتك من صفحة «وثائق للتوقيع»', 'Record your signature and fingerprint on “Documents to sign”', 'docs');
+    }
+
+    /** إتاحة التسجيل من جديد (إن سمح إعداد الشركة): لا تكتب الموارد البشرية توقيعاً، بل تلغي المسجَّل بسبب مكتوب ويسجّله الموظف */
+    public function resetBiometrics(Employee $e, string $what, string $reason, User $by): Employee
+    {
+        if (! (Settings::docs()['biometrics_reset'] ?? false)) throw new ApiException(L::t('إعادة تسجيل التوقيع غير مسموحة في إعدادات الشركة.', 'Re-recording is not allowed in the company settings.'), 'reset_off', 403);
+        $col = "{$what}_file_id";
+        if (! $e->{$col}) throw new ApiException(L::t('لا يوجد ما يُلغى.', 'Nothing to reset.'), 'nothing', 409);
+        $old = $e->{$col};
+        $e->update([$col => null]);
+        [$ar, $en] = $what === 'signature' ? ['التوقيع', 'signature'] : ['البصمة', 'fingerprint'];
+        $e->log("إلغاء {$ar} المسجَّل ليعيد الموظف تسجيله — السبب: {$reason} — {$by->displayName('ar')}", "Recorded {$en} cleared for re-recording — reason: {$reason} — {$by->displayName('en')}", 'warn');
+        Audit::record('employee.biometrics_reset', $e, [$col => $old], ['what' => $what, 'reason' => $reason]);
+        if (User::where('employee_id', $e->id)->exists()) $this->askBiometrics($e);
         return $e;
     }
 

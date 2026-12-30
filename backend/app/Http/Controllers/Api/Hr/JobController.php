@@ -49,12 +49,17 @@ class JobController extends Controller
 
     public function store(JobRequest $request, JobPublishing $svc): JsonResponse
     {
-        return response()->json(['data' => $this->present($svc->save($request->validated())->load(['department', 'location']), true)], 201);
+        $ok = \App\Support\TitleCheck::guard($request->input('title_ar'), $request->input('title_en'), $request->input('confirm_title'));   // 1.4
+        $job = $svc->save($request->validated());
+        if ($ok) $job->update(['title_ok' => $ok]);
+        return response()->json(['data' => $this->present($job->load(['department', 'location']), true)], 201);
     }
 
     public function update(JobRequest $request, JobPublishing $svc, int $id): JsonResponse
     {
-        return response()->json(['data' => $this->present($svc->save($request->validated(), JobOpening::findOrFail($id))->load(['department', 'location']), true)]);
+        $job = JobOpening::findOrFail($id);
+        if ($job->title_ar !== $request->input('title_ar') || $job->title_en !== $request->input('title_en')) $job->title_ok = \App\Support\TitleCheck::guard($request->input('title_ar'), $request->input('title_en'), $request->input('confirm_title'));
+        return response()->json(['data' => $this->present($svc->save($request->validated(), $job)->load(['department', 'location']), true)]);
     }
 
     public function status(Request $request, JobPublishing $svc, int $id): JsonResponse

@@ -4,6 +4,7 @@ import { useL, useLang, bi, fmtDate } from '../../../lib/store'
 import { navigate, setQuery, useRoute } from '../../../lib/router'
 import { exportUrl, useDirectory, type DirFilters, type DirStatus, type EmpStatus } from '../../../lib/employees'
 import { Avatar, Badge, Btn, Empty, PageHead, Panel } from '../../../ui/kit'
+import { TitleIssues } from './TitleIssues'
 import { AddEmployee } from '../onboarding/AddEmployee'
 import { ImportEmployees } from '../onboarding/ImportEmployees'
 
@@ -42,6 +43,7 @@ export function Employees() {
       <select className="field !w-[calc(50%-4px)] sm:!w-44" value={f.status} onChange={e => set('status', e.target.value === 'current' ? '' : e.target.value)} aria-label={L('الحالة', 'Status')}>
         {STATUSES.map(s => <option key={s} value={s}>{st[s]}</option>)}</select>
     </div>
+    <TitleIssues />
     <Panel pad={false}>
       {isLoading || !data ? <div className="grid place-items-center py-16"><Loader2 className="animate-spin text-brand" /></div> : <>
         <table className="tbl">

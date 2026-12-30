@@ -59,6 +59,11 @@ class EmployeeProfile
         }
         \App\Services\Codes\Codes::markUsed($d['grade_id'] ?? null, $d['job_id'] ?? null, $d['worker_category_id'] ?? null, $d['contract_type_id'] ?? null, $d['cost_center_id'] ?? null);
 
+        // 1.4: تطابق المسمى بين اللغتين ومع الدليل — عند تغيير المسمى أو رمزه فقط
+        if (trim($d['title_ar']) !== $e->title_ar || trim($d['title_en']) !== $e->title_en || (array_key_exists('job_id', $d) && $d['job_id'] !== $e->job_id)) {
+            $d['title_ok'] = \App\Support\TitleCheck::guard($d['title_ar'], $d['title_en'], $input['confirm_title'] ?? false, array_key_exists('job_id', $d) ? $d['job_id'] : $e->job_id);
+        }
+
         $announce = filter_var($input['announce_promotion'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $e = DB::transaction(function () use ($e, $d, $by, &$oldTitle) {
             $old = ['dept' => $e->department_id, 'mgr' => $e->manager_id, 'title' => $e->title_ar];

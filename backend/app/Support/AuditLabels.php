@@ -49,6 +49,9 @@ class AuditLabels
         'payroll.calculated' => ['احتساب الكشف الشهري', 'Monthly sheet calculated'], 'payroll.closed' => ['إقفال الكشف الشهري', 'Monthly sheet closed'], 'payroll.reopened' => ['إعادة فتح الكشف', 'Monthly sheet reopened'],
         'attendance.corrected' => ['تصحيح حضور', 'Attendance corrected'], 'certificate.issued' => ['إصدار شهادة', 'Certificate issued'], 'discipline.decided' => ['قرار جزاء', 'Penalty decided'],
         'employee.added' => ['إضافة موظف', 'Employee added'], 'employee.confirmed' => ['تثبيت موظف', 'Employee confirmed'], 'employees.imported' => ['استيراد موظفين', 'Employees imported'],
+        'cvdb.uploaded' => ['رفع سيرة ذاتية', 'CV uploaded'], 'cvdb.upload_updated' => ['تعديل بيانات سيرة مرفوعة', 'Uploaded CV edited'], 'cvdb.upload_archived' => ['أرشفة سيرة مرفوعة', 'Uploaded CV archived'],
+        'cvdb.upload_restored' => ['تنشيط سيرة مرفوعة', 'Uploaded CV restored'], 'cvdb.upload_deleted' => ['حذف سيرة مرفوعة', 'Uploaded CV deleted'], 'cvdb.upload_to_job' => ['إضافة سيرة مرفوعة إلى شاغر', 'Uploaded CV added to a job'],
+        'employee.biometrics' => ['تسجيل توقيع الموظف أو بصمته', 'Signature or fingerprint recorded'], 'employee.biometrics_reset' => ['إتاحة إعادة تسجيل التوقيع أو البصمة', 'Signature or fingerprint cleared'],
         'assets.imported' => ['استيراد عهد', 'Assets imported'], 'candidate.erased' => ['حذف بيانات متقدم', 'Applicant data erased'], 'cvdb.search' => ['بحث في قاعدة السير', 'CV database search'],
         'exit.closed' => ['إغلاق ملف خروج', 'Exit closed'], 'profile.phone' => ['تحديث رقم الجوال', 'Phone updated'], 'account.transferred' => ['نقل حساب إلى الخلف', 'Account handed over'],
     ];

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Search, Download, FileText, Archive, ArchiveRestore, Loader2, ShieldCheck } from 'lucide-react'
 import { useL, useLang, bi, fmtDate } from '../../../lib/store'
-import { navigate } from '../../../lib/router'
+import { navigate, setQuery, useRoute } from '../../../lib/router'
+import { CvFiles } from './CvFiles'
 import { can, useMe } from '../../../lib/session'
 import { fileUrl } from '../../../lib/console'
 import type { ApiError } from '../../../lib/api'
@@ -14,6 +15,15 @@ import { Avatar, Badge, Btn, Empty, PageHead, Panel, Seg, toast } from '../../..
  * بحث وفلترة بالاختصاص والخبرة والمؤهل والمدينة؛ كل بحث وتصدير وتنزيل يُسجَّل في التدقيق.
  */
 export function CvDatabase() {
+  const L = useL(); const route = useRoute()
+  const tab = route.query.tab === 'files' ? 'files' : 'applicants'
+  return <div className="max-w-[1200px] mx-auto space-y-5">
+    <Seg value={tab} onChange={v => setQuery({ tab: v === 'files' ? v : undefined })} options={[{ v: 'applicants', label: L('المتقدمون عبر النظام', 'Applicants') }, { v: 'files', label: L('سير من ملفات الشركة', 'Company CV files') }]} />
+    {tab === 'files' ? <CvFiles /> : <Applicants />}
+  </div>
+}
+
+function Applicants() {
   const L = useL(); const lang = useLang()
   const me = useMe().data
   const canExport = can(me, 'candidates', 'export'); const canEdit = can(me, 'candidates', 'edit')
@@ -25,7 +35,7 @@ export function CvDatabase() {
   const set = (p: Partial<CvFilters>) => setF(x => ({ ...x, ...p, page: undefined }))
   const P = lang === 'ar' ? '٪' : '%'
 
-  return <div className="max-w-[1200px] mx-auto space-y-5">
+  return <div className="space-y-5">
     <PageHead title={L('قاعدة السير الذاتية', 'CV database')} sub={L('المتقدمون الذين وافقوا على الاحتفاظ بسيرهم لفرص قادمة. كل بحث وتنزيل وتصدير يُسجَّل باسمك.', 'Applicants who agreed to keep their CV for future openings. Every search, download and export is logged under your name.')}
       actions={canExport && <a href={cvExportUrl(f)} className="inline-flex items-center gap-2 h-10 px-4 rounded-lg border border-line bg-surface font-semibold text-[14px] hover:bg-sub"><Download size={16} />{L('تصدير Excel', 'Export to Excel')}</a>} />
 

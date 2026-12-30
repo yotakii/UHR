@@ -80,7 +80,7 @@ class SalaryGrants
         return ['kind' => 'salary', 'id' => $g->id, 'type' => 'salary_access', 'type_name' => ['ar' => $g->workflowLabel('ar'), 'en' => $g->workflowLabel('en')],
             'employee' => $g->employee ? \App\Http\Resources\RequestRow::person($g->employee) : ($who ? ['id' => null, 'code' => '', 'name' => ['ar' => $who->displayName('ar'), 'en' => $who->displayName('en')], 'title' => ['ar' => '', 'en' => '']] : null),
             'user' => $who ? ['id' => $who->id, 'ar' => $who->displayName('ar'), 'en' => $who->displayName('en'), 'email' => $who->email] : null,
-            'from' => $g->created_at?->toDateString(), 'to' => $g->created_at?->toDateString(), 'reason' => $g->reason, 'status' => $g->state(), 'scope' => $g->scope, 'hours' => $g->hours,
+            'from' => $g->created_at?->toDateString(), 'to' => $g->created_at?->toDateString(), 'reason' => $g->reason, 'status' => $g->state(), 'scope' => $g->scope, 'hours' => $g->hours, 'idle' => (int) \App\Support\Settings::vault()['unlock_minutes'],
             'department' => $g->department ? ['ar' => $g->department->name_ar, 'en' => $g->department->name_en] : null,
             'expires_at' => $g->expires_at?->toIso8601String(), 'revoked_at' => $g->revoked_at?->toIso8601String(), 'revoke_note' => $g->revoke_note,
             'revoker' => $g->revoker ? ['ar' => $g->revoker->displayName('ar'), 'en' => $g->revoker->displayName('en')] : null, 'warnings' => [],

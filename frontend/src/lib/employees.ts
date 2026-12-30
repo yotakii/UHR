@@ -23,7 +23,7 @@ export interface EmpDoc {
   source?: 'upload' | 'linked'; onboarding_item?: number | null; needs_signature?: boolean; sign_due?: string | null; signed_at?: string | null; sign_overdue?: boolean; signature_file_id?: number | null
 }
 /** توقيع الموظف وبصمته (49) */
-export interface Biometrics { signature: string | null; fingerprint_id: number | null; at: string | null }
+export interface Biometrics { signature: string | null; fingerprint_id: number | null; at: string | null; signature_locked: boolean; fingerprint_locked: boolean; has_account: boolean; can_reset: boolean }
 export interface Linkable { id: number; kind: string; ar: string; en: string; name: string; linked: boolean }
 export interface EmpFile extends EmpRow {
   department_id: number; location_id: number; manager_id: number | null; title_ar: string; title_en: string; name_ar: string; name_en: string
@@ -39,11 +39,11 @@ export interface EmpFile extends EmpRow {
 }
 export interface ProfileInput {
   name: string; name_en: string; gender: 'M' | 'F'; title_ar: string; title_en: string; department_id: number; location_id: number; manager_id: number | null
-  email: string; phone: string; national_id: string; dob: string; bank_name: string; bank_account: string; announce_promotion?: boolean
+  email: string; phone: string; national_id: string; dob: string; bank_name: string; bank_account: string; announce_promotion?: boolean; confirm_title?: boolean
   grade_id?: number | null; job_id?: number | null; worker_category_id?: number | null; contract_type_id?: number | null; cost_center_id?: number | null
 }
 export interface DocHistory { action: 'upload' | 'view' | 'download' | 'archive' | 'restore' | 'update'; by: Bi | null; at: string }
-export interface DocSettings { types: { key: string; ar: string; en: string }[]; extensions: string[]; max_mb: number; alert_days: number; sensitive_roles: string[] }
+export interface DocSettings { types: { key: string; ar: string; en: string }[]; extensions: string[]; max_mb: number; alert_days: number; sensitive_roles: string[]; biometrics_reset: boolean }
 export interface OrgNode { id: number; code: string; name: Bi; title: Bi; dept: string; manager_id: number | null; open: boolean }
 export interface OrgChartSettings { mode: 'names_titles' | 'titles'; levels: number }
 export interface OrgData { data: OrgNode[]; depts: (Bi & { code: string; color: string })[]; chart: OrgChartSettings; can: { print: boolean; settings: boolean } }
@@ -119,12 +119,20 @@ export const useLinkDoc = (id: number) => useMutation({
   mutationFn: (v: { file_id: number; title?: string; sensitive?: boolean }) => api<{ data: EmpDoc }>(`/hr/employees/${id}/documents/link`, { json: v }).then(r => r.data),
   onSuccess: () => { refetchFile(id)(); queryClient.invalidateQueries({ queryKey: ['hr', 'linkable', id] }) },
 })
-export const useSaveBiometrics = (id: number) => useMutation({
-  mutationFn: (v: { signature?: string; fingerprint?: File | null }) => {
-    const fd = new FormData(); if (v.signature) fd.append('signature', v.signature); if (v.fingerprint) fd.append('fingerprint', v.fingerprint)
-    return api<{ data: Biometrics }>(`/hr/employees/${id}/biometrics`, { method: 'POST', body: fd }).then(r => r.data)
-  },
+/** 1.11: الموظف وحده يسجّل توقيعه وبصمته؛ من هنا يُطلب منه ذلك، أو تُتاح إعادة التسجيل بسبب مكتوب */
+export const useAskBiometrics = (id: number) => useMutation({ mutationFn: () => api<{ data: Biometrics }>(`/hr/employees/${id}/biometrics/request`, { method: 'POST', json: {} }) })
+export const useResetBiometrics = (id: number) => useMutation({
+  mutationFn: (v: { what: 'signature' | 'fingerprint'; reason: string }) => api<{ data: Biometrics }>(`/hr/employees/${id}/biometrics/reset`, { method: 'POST', json: v }),
   onSuccess: () => { refetchFile(id)(); queryClient.invalidateQueries({ queryKey: ['hr', 'onboard'] }) },
+})
+/** 1.4: المسميات غير المتطابقة بين العربية والإنكليزية */
+export interface TitleIssue { kind: 'employee' | 'job' | 'code'; id: number; label: string; title_ar: string; title_en: string; reason: 'terms' | 'codes' | 'mixed'; suggest_ar: string | null; suggest_en: string; message: string }
+type TitleIssues = { data: TitleIssue[]; can_edit: boolean }
+export const useTitleIssues = () => useQuery({ queryKey: ['hr', 'employees', 'title-issues'], queryFn: () => api<TitleIssues>('/hr/employees/title-issues') })
+export const useConfirmTitle = () => useMutation({ mutationFn: (v: { kind: TitleIssue['kind']; id: number }) => api<TitleIssues>('/hr/employees/title-issues/confirm', { method: 'POST', json: v }), onSuccess: d => queryClient.setQueryData(['hr', 'employees', 'title-issues'], d) })
+export const useFixTitle = () => useMutation({
+  mutationFn: (v: { id: number; title_ar: string; title_en: string }) => api<TitleIssues>(`/hr/employees/${v.id}/title`, { method: 'PUT', json: v }),
+  onSuccess: (d, v) => { queryClient.setQueryData(['hr', 'employees', 'title-issues'], d); queryClient.invalidateQueries({ queryKey: ['hr', 'employees'] }); refetchFile(v.id)() },
 })
 export const useArchiveDoc = (id: number) => useMutation({
   mutationFn: (v: { doc: number; restore?: boolean }) => api<{ data: EmpDoc }>(`/hr/employees/${id}/documents/${v.doc}/archive`, { json: { restore: !!v.restore } }).then(r => r.data),

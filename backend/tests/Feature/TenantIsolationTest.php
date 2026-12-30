@@ -70,7 +70,15 @@ class TenantIsolationTest extends TestCase
         // كتابة بالمعرّف
         $deny($this->putJson("/api/hr/employees/{$emp->id}", ['name' => 'x']));
         $deny($this->postJson("/api/hr/employees/{$emp->id}/documents/link", ['file_id' => $file]));
-        $deny($this->post("/api/hr/employees/{$emp->id}/biometrics", ['signature' => 'data:image/png;base64,AAAA'], ['Accept' => 'application/json']));
+        $deny($this->postJson("/api/hr/employees/{$emp->id}/biometrics/request"));
+        $deny($this->postJson("/api/hr/employees/{$emp->id}/biometrics/reset", ['what' => 'signature', 'reason' => 'محاولة من شركة أخرى']));
+        $deny($this->putJson("/api/hr/employees/{$emp->id}/title", ['title_ar' => 'محاسب', 'title_en' => 'Accountant']));
+        $cv = \App\Support\Tenant::run($emp->company_id, fn () => \App\Models\CvUpload::create(['name' => 'سيرة شركة أخرى', 'hash' => str_repeat('a', 64)]))->id;
+        $deny($this->putJson("/api/hr/cv-uploads/{$cv}", ['name' => 'x']));
+        $deny($this->postJson("/api/hr/cv-uploads/{$cv}/archive"));
+        $deny($this->postJson("/api/hr/cv-uploads/{$cv}/job", ['job_id' => 1]));
+        $deny($this->deleteJson("/api/hr/cv-uploads/{$cv}"));
+        $this->assertNotContains($cv, collect($this->getJson('/api/hr/cv-uploads')->assertOk()->json('data'))->pluck('id')->all());
         $deny($this->postJson("/api/hr/candidates/{$cand->id}/move", ['stage' => 'rejected', 'reason' => 'محاولة من شركة أخرى']));
         $deny($this->postJson("/api/hr/custody/{$asset->id}/issue", ['employee_id' => $emp->id]));
         $deny($this->postJson("/api/hr/payroll/{$sheet->id}/approve"));

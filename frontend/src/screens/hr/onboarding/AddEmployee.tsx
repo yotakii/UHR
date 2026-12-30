@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { TitleConfirm } from '../../../ui/titles'
 import { Check, Loader2 } from 'lucide-react'
 import { useL, useLang, bi, fmtDate } from '../../../lib/store'
 import { navigate } from '../../../lib/router'
@@ -24,7 +25,7 @@ export function AddEmployee({ onClose }: { onClose: () => void }) {
   const [assets, setAssets] = useState<number[]>([])
   const err = create.error instanceof ApiError ? create.error : null
   const e = (k: string) => err?.field(k)
-  const set = <K extends keyof NewEmployeeInput>(k: K, v: NewEmployeeInput[K]) => { setD(x => ({ ...x, [k]: v })); if (err) create.reset() }
+  const set = <K extends keyof NewEmployeeInput>(k: K, v: NewEmployeeInput[K]) => { setD(x => ({ ...x, ...(k === 'title_ar' || k === 'title_en' || k === 'job_id' ? { confirm_title: false } : {}), [k]: v })); if (err) create.reset() }
   const steps = [L('البيانات الشخصية', 'Personal'), L('الوظيفة والراتب', 'Job & pay'), L('العهد', 'Custody'), L('المراجعة', 'Review')]
   const missing = (s: number) => s === 0 ? !d.name.trim() || !d.name_en.trim() || !d.national_id.trim() || !d.dob || d.phone.replace(/\D/g, '').length < 9 || !/^\S+@\S+\.\S+$/.test(d.email)
     : s === 1 ? !d.department_id || !d.title_ar.trim() || !d.title_en.trim() || !d.location_id || d.basic === '' || !d.hire_date : false
@@ -58,6 +59,7 @@ export function AddEmployee({ onClose }: { onClose: () => void }) {
           onChange={(v, it) => { set(`${f.k}_id`, v); if (f.k === 'job' && it) { set('title_ar', it.ar); set('title_en', it.en) } }} />)}
         <Field label={L('المسمى الوظيفي', 'Job title')} req error={e('title_ar')}><input className="field" value={d.title_ar} onChange={x => set('title_ar', x.target.value)} /></Field>
         <Field label={L('المسمى بالإنكليزية', 'Job title (EN)')} req error={e('title_en')}><input className="field ltr text-start" value={d.title_en} onChange={x => set('title_en', x.target.value)} /></Field>
+        <TitleConfirm err={err} on={!!d.confirm_title} set={v => set('confirm_title', v)} />
         <Field label={L('المدير المباشر', 'Manager')} error={e('manager_id')} className="sm:col-span-2"><select className="field" value={d.manager_id} onChange={x => set('manager_id', x.target.value ? Number(x.target.value) : '')}>
           <option value="">{dept?.head ? L(`رئيس الإدارة تلقائياً — ${dept.head.ar}`, `Department head — ${dept.head.en}`) : L('رئيس الإدارة تلقائياً', 'Department head')}</option>
           {lk.managers.filter(m => !d.department_id || m.department_id === d.department_id).map(m => <option key={m.id} value={m.id}>{m[lang]} — {m.code}</option>)}</select></Field>

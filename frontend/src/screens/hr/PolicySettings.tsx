@@ -60,6 +60,8 @@ export function PolicySettings() {
       <PolicyCard k="terminal" title={L('جهاز الحضور', 'Attendance terminal')} data={data} editable={ed} render={(v, set) => <>
         {num(v.cooldown, x => set({ ...v, cooldown: x }), L('تجاهل التمرير المكرر خلال', 'Ignore repeated taps within'), ed, L('ثانية', 'sec'))}
         {num(v.incomplete_after, x => set({ ...v, incomplete_after: x }), L('«ناقص» بلا خروج بعد نهاية الوردية بـ', '"Incomplete" without out after shift end +'), ed, L('دقيقة', 'min'))}
+        <Toggle on={v.checkout_remind} set={x => set({ ...v, checkout_remind: x })} editable={ed} label={L('تذكير الموظف بتسجيل الخروج', 'Remind employees to check out')} />
+        {v.checkout_remind && num(v.checkout_remind_after, x => set({ ...v, checkout_remind_after: x }), L('— بعد نهاية الوردية بـ', '— after shift end +'), ed, L('دقيقة', 'min'))}
         <Toggle on={v.portal_checkin} set={x => set({ ...v, portal_checkin: x })} editable={ed} label={L('تسجيل الحضور من بوابة الموظف (الجوال)', 'Check in from the employee portal (mobile)')} />
         {v.portal_checkin && <>
           {num(v.geo_radius, x => set({ ...v, geo_radius: x }), L('النطاق الجغرافي حول المقر (0 = بلا قيد)', 'Allowed radius around the office (0 = off)'), ed, L('متر', 'm'))}
@@ -171,6 +173,12 @@ function LeaveRulesEditor({ v, set, editable }: { v: PolicyValues['leave_rules']
     {n('sick_second_days', L('المرحلة الثانية', 'Second stage'), L('يوم', 'days'))}
     {n('sick_second_paid', L('أجر المرحلة الثانية', 'Second stage pay'), '%')}
     <p className="text-[12px] text-ink-3">{L(`الحد السنوي = ${(v.sick_first_days ?? 0) + (v.sick_second_days ?? 0)} يوماً؛ تجاوزه يحتاج ملاحظة من المعتمِد.`, `Yearly limit = ${(v.sick_first_days ?? 0) + (v.sick_second_days ?? 0)} days; going over needs an approver note.`)}</p>
+    <div className="text-[12.5px] font-semibold text-ink-2 pt-2">{L('طلب إجازة أكبر من الرصيد السنوي', 'Requests above the annual balance')}</div>
+    <select className="field !h-9 my-1" disabled={!editable} value={v.over_balance ?? 'note'} onChange={e => set({ ...v, over_balance: e.target.value as PolicyValues['leave_rules']['over_balance'] })} aria-label={L('طلب إجازة أكبر من الرصيد السنوي', 'Requests above the annual balance')}>
+      <option value="note">{L('مسموح، مع ملاحظة إلزامية من المعتمِد', 'Allowed, with a required approver note')}</option>
+      <option value="limit">{L('مسموح حتى عدد أيام محدد', 'Allowed up to a number of days')}</option>
+      <option value="block">{L('ممنوع: لا يصبح الرصيد سالباً', 'Not allowed: the balance never goes negative')}</option></select>
+    {v.over_balance === 'limit' && n('over_balance_days', L('أقصى تجاوز للرصيد', 'Maximum over the balance'), L('يوم', 'days'))}
     {n('exec_after_days', L('مستوى الإدارة العليا لما يزيد على', 'Executive level above'), L('يوم', 'days'))}
     {n('reject_min', L('أقل طول لسبب الرفض', 'Min rejection reason'), L('حرف', 'chars'))}
     {n('reminder_hours', L('تذكير المعتمِد بعد', 'Remind approver after'), L('ساعة', 'h'))}

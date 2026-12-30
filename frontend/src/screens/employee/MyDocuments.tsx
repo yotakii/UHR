@@ -1,12 +1,12 @@
-import { useState, type ReactNode } from 'react'
-import { Check, Loader2 } from 'lucide-react'
+import { useRef, useState, type ReactNode } from 'react'
+import { Check, Loader2, Lock, Upload } from 'lucide-react'
 import { useL, useLang, bi, money } from '../../lib/store'
 import { ApiError } from '../../lib/api'
 import { useMe } from '../../lib/session'
-import { useMyDocs, useSignDoc, useSignFile, type DocKey, type MyDocs, type Sig } from '../../lib/onboarding'
+import { useMyBiometrics, useMyDocs, useSignDoc, useSignFile, type DocKey, type MyDocs, type Sig } from '../../lib/onboarding'
 import { fileUrl } from '../../lib/console'
 import { fmtDate } from '../../lib/store'
-import type { EmpDoc } from '../../lib/employees'
+import type { Biometrics, EmpDoc } from '../../lib/employees'
 import { Btn, Empty, Field, PageHead, Panel, SignaturePad, toast } from '../../ui/kit'
 import { Paper, SigBox } from '../../ui/docs'
 
@@ -48,8 +48,37 @@ export function MyDocuments() {
       <Conduct d={data} company={co} />
       <Signed s={u.conduct} name={name} fallback={<SignRow doc="conduct" label={L('توقيع الإقرار', 'Sign')} done={L('وُقّع إقرار الميثاق', 'Acknowledgment signed')} />} />
     </Paper>}
+    {data.biometrics && <MyBiometrics b={data.biometrics} />}
     {data.signed.length > 0 && <Panel title={L('عهد موقّعة', 'Signed custody')} pad={false}><ul className="divide-y divide-line-2">{data.signed.map(a => <li key={a.id} className="flex items-center gap-3 px-4 py-2.5 text-[14px]"><Check size={16} className="text-brand" /><span className="flex-1">{bi(a.name, lang)}</span><span className="ltr num text-ink-3">{a.tag}</span></li>)}</ul></Panel>}
   </div>
+}
+
+/** توقيعي وبصمتي (تقرير العميل 1.11): يسجّلهما الموظف بنفسه، مرة واحدة، ثم يُقفلان */
+function MyBiometrics({ b }: { b: Biometrics }) {
+  const L = useL(); const lang = useLang()
+  const save = useMyBiometrics()
+  const [sig, setSig] = useState<string>(); const [finger, setFinger] = useState<File | null>(null); const [sure, setSure] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const err = save.error instanceof ApiError ? save.error : null
+  const locked = <span className="inline-flex items-center gap-1 text-[12.5px] text-ink-3"><Lock size={13} />{L('مسجّل ولا يمكن تعديله', 'Recorded and locked')}</span>
+  const done = b.signature_locked && b.fingerprint_locked
+  const submit = () => save.mutate({ signature: sig, fingerprint: finger }, { onSuccess: () => { setSig(undefined); setFinger(null); setSure(false); toast(L('سُجّل بنجاح', 'Recorded')) }, onError: () => setSure(false) })
+  return <Panel title={L('توقيعي وبصمتي', 'My signature & fingerprint')} sub={done && b.at ? L(`سُجّلا ${fmtDate(b.at, 'ar')}`, `Recorded ${fmtDate(b.at, lang)}`) : L('تسجّلهما من حسابك مرة واحدة، ولا يستطيع أحد غيرك تسجيلهما. راجعهما جيداً قبل الحفظ.', 'You record them once from your account; nobody else can. Check them carefully before saving.')}>
+    <div className="grid md:grid-cols-2 gap-5">
+      <Field label={L('التوقيع', 'Signature')} div error={err?.field('signature')}>{b.signature_locked ? <div className="space-y-1.5"><img src={b.signature!} alt={L('توقيعي', 'My signature')} className="max-h-20 bg-white rounded p-1" />{locked}</div>
+        : <SignaturePad value={sig} onChange={v => { setSig(v); setSure(false); if (err) save.reset() }} />}</Field>
+      <Field label={L('البصمة (إن وُجدت لديك صورتها)', 'Fingerprint (if you have its image)')} div hint={b.fingerprint_locked ? undefined : L('صورة من ماسح البصمة، PNG أو JPG.', 'An image from a fingerprint scanner, PNG or JPG.')} error={err?.field('fingerprint')}>
+        {b.fingerprint_locked && b.fingerprint_id ? <div className="space-y-1.5"><img src={fileUrl(b.fingerprint_id, true)} alt={L('بصمتي', 'My fingerprint')} className="max-h-24 bg-white rounded p-1" />{locked}</div>
+          : <div className="flex items-center gap-2 min-w-0"><Btn type="button" size="sm" icon={<Upload size={14} />} onClick={() => input.current?.click()}>{L('اختر الصورة', 'Choose image')}</Btn><span className="text-[13px] text-ink-2 truncate">{finger?.name ?? L('لم تُختر صورة', 'No image chosen')}</span>
+            <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/bmp" className="hidden" onChange={v => { setFinger(v.target.files?.[0] ?? null); setSure(false); if (err) save.reset() }} /></div>}</Field>
+    </div>
+    {!done && <div className="mt-4 flex flex-wrap items-center gap-3">
+      {sure ? <><span className="text-[13.5px]">{L('لن تستطيع تعديل ما تحفظه بعد التأكيد.', 'You cannot change it after confirming.')}</span>
+        <Btn onClick={() => setSure(false)} disabled={save.isPending}>{L('رجوع', 'Back')}</Btn><Btn kind="primary" disabled={save.isPending} icon={save.isPending ? <Loader2 size={15} className="animate-spin" /> : undefined} onClick={submit}>{L('تأكيد الحفظ', 'Confirm')}</Btn></>
+        : <Btn kind="primary" disabled={!sig && !finger} onClick={() => setSure(true)}>{L('حفظ', 'Save')}</Btn>}
+      {err && !Object.keys(err.errors).length && <span role="alert" className="text-[13px] text-danger">{err.message}</span>}
+    </div>}
+  </Panel>
 }
 
 /** نص إقرار الميثاق (ميثاق السلوك المهني.docx) ببيانات الموظف */

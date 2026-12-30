@@ -150,7 +150,7 @@ reference/           demo v26 + its source + extracted bundle (see §8) — read
 | 30-pre Trial accounts (before the website): platform «الحسابات التجريبية» — create a company with a trial length + optional sample data, banner «باقٍ N يوماً», reminders, view-only then locked (data kept), extend / convert / lock / resend link, usage counts only | 📦 delivered |
 | 30-pre2 UHR TALENT client notes (Dec 6): contacts blocked in intro texts (phones/emails/links/apps, also numbers in words), email confirmation for talent accounts (+ purge of unconfirmed), full English CV (bilingual skills/languages/majors + *_en fields), employer/institute licence file required, reference number `REG-YYYY-NNNNN` + public tracking `/talent/track` with review / info request / reply | 📦 delivered |
 
-| Client test report V.01 (Dec 28, 39 notes) — batch 1: approvals path, F-31 visibility, offer approval, password policy, all 17 exit notes ; batch 2 (Dec 30): tasks, KPIs and points (batch 3 = the remaining general notes) | 📦 delivered |
+| Client test report V.01 (Dec 28, 39 notes) — batch 1: approvals path, F-31 visibility, offer approval, password policy, all 17 exit notes ; batch 2 (Dec 30): tasks, KPIs and points ; batch 3 (Dec 30): the remaining general notes (1.15 and 1.16 wait for the client) | 📦 delivered |
 
 **Task 03 delivered:**
 - Landing page: hero texts from settings, 3 cards, login card with show-password.
@@ -742,6 +742,17 @@ reference/           demo v26 + its source + extracted bundle (see §8) — read
 - `POST /api/work/tasks` takes `employee_ids` (all-or-nothing, one task row per employee sharing `group_id`; response `count`); `PUT` with `apply_group` edits every open copy. Row `group` hides colleagues' status from assignees.
 - `GET /api/me/rewards` → `log[].source`, `sources` (totals per source).
 - Tests: WorkTest (4).
+
+**Client test report V.01, batch 3 (Dec 30) — notes 1.1, 1.4, 1.5, 1.6, 1.7, 1.11, 1.14:**
+- Migration `2026_12_31_000001_client_report_batch3`: attendance_days `checkout_reminded_at`, table `cv_uploads`, `title_ok` on employees / job_openings / code_items.
+- 1.5 policy `leave_rules.over_balance` note|limit|block (default note) + `over_balance_days` 2 → `LeaveService::overBalance()` (submit and approval, 409 `over_balance`).
+- 1.6 policy `terminal.checkout_remind` true + `checkout_remind_after` 10 min → command `attendance:remind-checkout` every 5 min, once a day, notice link `my-attendance`.
+- 1.7 the grant duration and the visibility window are explained wherever the salary permission appears.
+- 1.11 signature and fingerprint only from the employee's own account, once (`POST /me/documents/biometrics`, 409 `biometrics_locked`); HR views, asks (`/hr/employees/{id}/biometrics/request`) or resets with a reason when `docs.biometrics_reset` is on (default off).
+- 1.4 `App\Support\TitleCheck`: Arabic/English title mismatch (terms and codebook job) → 422 `title_mismatch` unless `confirm_title`; a confirmation is stored in `title_ok` (hash of both titles), so it leaves the review list until the title changes. Review list on Employees (`/hr/employees/title-issues`, `/confirm`).
+- 1.14 CVs from the company's own files: `/hr/cv?tab=files`, `CvUploads` (upload, read contacts, edit, archive, delete, add to a job → candidate + `CvAddedToJob` mail).
+- 1.1 language corrections of the staff regulations: `resources/company-policies/staff-regulations.txt`; for the client `docs/client/` (corrected Word file + corrections table with 7 points needing their decision). The published copy in a company's library is not changed — they upload the new version.
+- Tests: `ClientReportBatch3Test` (5).
 
 **Lessons from the test-notes file (Nov 5) — apply them to every new screen:** two-step confirmation for anything that sends a request (84); no money amount anywhere before identity verification, including print and chat (82); every value policy-driven with a settings screen and defaults (25, 64, 70); per-branch time zone for «today» (80); search real records, not page names (51); say where things appear and link to them (26, 27); Enter/Esc behave as expected and every panel/settings page has a close button (43, 45); careful formal Arabic wording and spelling (02, 42); company data isolation tested (77).
 

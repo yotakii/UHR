@@ -288,6 +288,7 @@ Route::middleware(['auth', 'fresh', 'perm:succession,view'])->prefix('developmen
 Route::middleware(['auth', 'fresh'])->prefix('me/documents')->group(function () {
     Route::get('/', [MyDocumentsController::class, 'index']);
     Route::post('/sign', [MyDocumentsController::class, 'sign'])->middleware('throttle:30,1');
+    Route::post('/biometrics', [MyDocumentsController::class, 'biometrics'])->middleware('throttle:20,1,my-bio');
     Route::post('/files/{id}/sign', [MyDocumentsController::class, 'signDoc'])->whereNumber('id')->middleware('throttle:30,1');
 });
 
@@ -322,6 +323,7 @@ Route::middleware(['auth', 'fresh', 'portal:hr'])->prefix('hr')->group(function 
         Route::get('/recruitment-rules', [RulesController::class, 'show']);
         // قاعدة السير الذاتية (D-02)
         Route::get('/cv', [CvController::class, 'index']);
+        Route::get('/cv-uploads', [\App\Http\Controllers\Api\Hr\CvUploadController::class, 'index']);
     });
     Route::get('/cv/export', [CvController::class, 'export'])->middleware('perm:candidates,export');
     // فرز السير وقراءتها جماعياً (11f)
@@ -338,6 +340,14 @@ Route::middleware(['auth', 'fresh', 'portal:hr'])->prefix('hr')->group(function 
         Route::post('/candidates/{id}/test', [CandidateController::class, 'sendTest'])->whereNumber('id');
         Route::post('/candidates/{id}/test/review', [CandidateController::class, 'reviewTest'])->whereNumber('id');
         Route::post('/cv/{id}/archive', [CvController::class, 'archive'])->whereNumber('id');
+        // 1.14: سير ذاتية من ملفات الشركة (ملف في كل طلب)
+        Route::controller(\App\Http\Controllers\Api\Hr\CvUploadController::class)->prefix('cv-uploads')->group(function () {
+            Route::post('/', 'store')->middleware('throttle:240,1,cv-upload');
+            Route::put('/{id}', 'update')->whereNumber('id');
+            Route::post('/{id}/archive', 'archive')->whereNumber('id');
+            Route::post('/{id}/job', 'toJob')->whereNumber('id')->middleware('throttle:60,1,cv-upload-job');
+            Route::delete('/{id}', 'destroy')->whereNumber('id');
+        });
     });
     Route::put('/recruitment-rules', [RulesController::class, 'update'])->middleware('perm:settings,edit');
     Route::post('/recruitment-rules/preview', [RulesController::class, 'preview'])->middleware('perm:settings,edit');
@@ -364,11 +374,13 @@ Route::middleware(['auth', 'fresh', 'portal:hr'])->prefix('hr')->group(function 
     Route::middleware('perm:employees,view')->group(function () {
         Route::get('/employees', [DirectoryController::class, 'index']);
         Route::get('/employees/lookups', [EmployeeController::class, 'lookups']);
+        Route::get('/employees/title-issues', [DirectoryController::class, 'titleIssues']);
         Route::get('/employees/{id}', [DirectoryController::class, 'show'])->whereNumber('id');
         Route::get('/employees/{id}/documents/{docId}/log', [EmployeeDocController::class, 'history'])->whereNumber(['id', 'docId']);
         Route::get('/employee-docs/settings', [EmployeeDocController::class, 'settings']);
     });
     Route::get('/employees/export', [DirectoryController::class, 'export'])->middleware('perm:employees,export');
+    Route::post('/employees/title-issues/confirm', [DirectoryController::class, 'confirmTitle'])->middleware('perm:employees,edit');
     Route::middleware('perm:employees,edit')->prefix('employees/{id}')->whereNumber('id')->group(function () {
         Route::put('/', [DirectoryController::class, 'update']);
         Route::put('/card', [DirectoryController::class, 'card']);
@@ -378,7 +390,9 @@ Route::middleware(['auth', 'fresh', 'portal:hr'])->prefix('hr')->group(function 
         // 49: ربط ملف موجود في النظام، وتوقيع الموظف وبصمته
         Route::get('/linkable', [EmployeeDocController::class, 'linkable']);
         Route::post('/documents/link', [EmployeeDocController::class, 'link']);
-        Route::post('/biometrics', [EmployeeDocController::class, 'biometrics'])->middleware('throttle:30,1');
+        Route::post('/biometrics/request', [EmployeeDocController::class, 'askBiometrics'])->middleware('throttle:30,1,bio-ask');
+        Route::post('/biometrics/reset', [EmployeeDocController::class, 'resetBiometrics'])->middleware('throttle:30,1,bio-reset');
+        Route::put('/title', [DirectoryController::class, 'fixTitle']);
     });
     Route::put('/employee-docs/settings', [EmployeeDocController::class, 'saveSettings'])->middleware('perm:settings,edit');
     Route::get('/org', [DirectoryController::class, 'org'])->middleware('perm:org,view');

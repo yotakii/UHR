@@ -369,13 +369,13 @@ function GrantStep() {
     <div className="rounded-xl border border-line-2 p-3 text-[13px] space-y-1">
       <div><span className="text-ink-3">{L('النطاق', 'Scope')}: </span>{last.scope === 'all' ? L('كل الشركة', 'Whole company') : (last.department ? (lang === 'ar' ? last.department.ar : last.department.en) : '')}</div>
       <div><span className="text-ink-3">{L('السبب', 'Reason')}: </span>{last.reason}</div>
-      <div><span className="text-ink-3">{L('المدة بعد الموافقة', 'Duration after approval')}: </span><span className="num">{last.hours}</span> {L('ساعات', 'hours')}</div>
+      <div><span className="text-ink-3">{L('صلاحية الإذن بعد الموافقة', 'Access validity after approval')}: </span><span className="num">{last.hours}</span> {L('ساعات', 'hours')}</div>
     </div>
     {last.can_cancel && <Btn kind="danger" className="w-full mt-4" disabled={cancel.isPending} onClick={() => cancel.mutate(last.id, { onSuccess: () => toast(L('أُلغي الطلب', 'Request cancelled')) })}>{L('إلغاء الطلب', 'Cancel request')}</Btn>}
   </>
   return <>
     {head(<UserCheck size={26} />, L('طلب إذن اطلاع على الرواتب', 'Request salary access'),
-      L(`تحققت من هويتك. رواتب الموظفين الآخرين تحتاج موافقة المدير العام، والإذن يصلح ${d.hours} ساعات ثم ينتهي وحده.`, `You’re verified. Other employees’ salaries need the general manager’s approval; access lasts ${d.hours} hours, then ends.`))}
+      L(`تحققت من هويتك. رواتب الموظفين الآخرين تحتاج موافقة المدير العام، والإذن صالح ${d.hours} ساعات بعد الموافقة. خلالها تُخفى المبالغ بعد ${d.idle} دقائق بلا استخدام، وتتحقق من هويتك من جديد لإظهارها دون طلب إذن آخر.`, `You’re verified. Other employees’ salaries need the general manager’s approval; access is valid for ${d.hours} hours after it. Within that time amounts hide after ${d.idle} idle minutes; verify again to show them, with no new request.`))}
     {last && ['rejected', 'expired', 'revoked'].includes(last.status) && <div className="mb-3 rounded-lg bg-sub px-3 py-2 text-[12.5px] text-ink-2 text-center">
       {last.status === 'expired' ? L('انتهى إذنك السابق — اطلب إذناً جديداً.', 'Your previous access ended — request a new one.') : last.status === 'revoked' ? L('سُحب إذنك السابق.', 'Your previous access was revoked.') : L('رُفض طلبك السابق.', 'Your previous request was declined.')}</div>}
     <div className="space-y-3">

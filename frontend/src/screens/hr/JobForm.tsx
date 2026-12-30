@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode, type KeyboardEvent } from 'react'
+import { TitleConfirm } from '../../ui/titles'
 import { Plus, Trash2, X, AlertTriangle, Globe, Building2, Lock } from 'lucide-react'
 import { useL, useLang, bi } from '../../lib/store'
 import { ApiError } from '../../lib/api'
@@ -32,7 +33,7 @@ export function JobForm({ open, id, company, onClose }: { open: boolean; id: num
       visibility: existing.visibility, closes_at: existing.closes_at ?? '', hard_to_fill: existing.hard_to_fill, requires_photo: existing.requires_photo, status: existing.status, match_weights: existing.match_weights,
     })
   }, [open, id, existing])
-  const set = <K extends keyof JobInput>(k: K, x: JobInput[K]) => { setV(s => ({ ...s, [k]: x })); if (save.error) save.reset() }
+  const set = <K extends keyof JobInput>(k: K, x: JobInput[K]) => { setV(s => ({ ...s, ...(k === 'title_ar' || k === 'title_en' ? { confirm_title: false } : {}), [k]: x })); if (save.error) save.reset() }
   /** Enter داخل متطلب: ينتقل للسطر التالي، وفي آخر سطر يضيف متطلباً جديداً (حتى 12) */
   const reqEnter = (e: KeyboardEvent<HTMLDivElement>) => {
     const t = e.target as HTMLInputElement
@@ -65,6 +66,7 @@ export function JobForm({ open, id, company, onClose }: { open: boolean; id: num
         <div className="grid sm:grid-cols-2 gap-4">
           <Field label={L('المسمى الوظيفي (عربي)', 'Title (Arabic)')} req error={err('title_ar')}><input className="field" value={v.title_ar} onChange={x => set('title_ar', x.target.value)} /></Field>
           <Field label={L('المسمى الوظيفي (إنكليزي)', 'Title (English)')} req error={err('title_en')}><input className="field ltr text-start" value={v.title_en} onChange={x => set('title_en', x.target.value)} /></Field>
+          <TitleConfirm err={e} on={!!v.confirm_title} set={x => set('confirm_title', x)} />
           <Field label={L('الإدارة', 'Department')} req error={err('department_id')}><select className="field" value={v.department_id} onChange={x => set('department_id', num(x.target.value))}><option value="">—</option>{lk?.departments.map(d => <option key={d.id} value={d.id}>{bi(d, lang)}</option>)}</select></Field>
           <Field label={L('المدينة', 'City')} req error={err('location_id')}><select className="field" value={v.location_id} onChange={x => set('location_id', num(x.target.value))}><option value="">—</option>{lk?.locations.map(d => <option key={d.id} value={d.id}>{bi(d, lang)}</option>)}</select></Field>
           <Field label={L('نوع الدوام', 'Job type')} req error={err('employment_type')}><select className="field" value={v.employment_type} onChange={x => set('employment_type', x.target.value)}>{lk?.types.map(t => <option key={t.code} value={t.code}>{bi(t, lang)}</option>)}</select></Field>

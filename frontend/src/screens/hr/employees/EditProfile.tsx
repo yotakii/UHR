@@ -7,6 +7,7 @@ import { lastCardRead, useLinkCard, useUpdateProfile, type CardRead, type EmpFil
 import { Btn, Field, Modal, Seg, toast } from '../../../ui/kit'
 import { analyse, normUid, useCardReader } from '../../../lib/cardReader'
 import { CODE_FIELDS, CodeSelect } from '../../../ui/codes'
+import { TitleConfirm } from '../../../ui/titles'
 
 /** تعديل الملف الوظيفي (M07): الشخصي والوظيفي — الراتب لا يُعدَّل من هنا (محمي بخطوتين) */
 export function EditProfile({ e, onClose }: { e: EmpFile; onClose: () => void }) {
@@ -18,7 +19,7 @@ export function EditProfile({ e, onClose }: { e: EmpFile; onClose: () => void })
     grade_id: e.codes?.grade?.id ?? null, job_id: e.codes?.job?.id ?? null, worker_category_id: e.codes?.worker_category?.id ?? null, contract_type_id: e.codes?.contract_type?.id ?? null, cost_center_id: e.codes?.cost_center?.id ?? null })
   const err = save.error instanceof ApiError ? save.error : null
   const x = (k: string) => err?.field(k)
-  const set = <K extends keyof ProfileInput>(k: K, v: ProfileInput[K]) => { setD(p => ({ ...p, [k]: v })); if (err) save.reset() }
+  const set = <K extends keyof ProfileInput>(k: K, v: ProfileInput[K]) => { setD(p => ({ ...p, ...(k === 'title_ar' || k === 'title_en' || k === 'job_id' ? { confirm_title: false } : {}), [k]: v })); if (err) save.reset() }
   const missing = !d.name.trim() || !d.name_en.trim() || !d.title_ar.trim() || !d.title_en.trim() || !/^\S+@\S+\.\S+$/.test(d.email)
   const submit = () => save.mutate({ ...d, national_id: d.national_id.trim(), phone: d.phone.trim() }, {
     onSuccess: () => { toast(L('حُفظت البيانات', 'Details saved')); onClose() },
@@ -46,6 +47,7 @@ export function EditProfile({ e, onClose }: { e: EmpFile; onClose: () => void })
         onChange={(v, it) => { set(`${f.k}_id`, v); if (f.k === 'job' && it) { set('title_ar', it.ar); set('title_en', it.en) } }} />)}
       <Field label={L('المسمى الوظيفي', 'Job title')} req error={x('title_ar')}><input className="field" value={d.title_ar} onChange={v => set('title_ar', v.target.value)} /></Field>
       <Field label={L('المسمى بالإنكليزية', 'Job title (EN)')} req error={x('title_en')}><input className="field ltr text-start" value={d.title_en} onChange={v => set('title_en', v.target.value)} /></Field>
+      <TitleConfirm err={err} on={!!d.confirm_title} set={v => set('confirm_title', v)} />
       {d.title_ar.trim() !== e.title_ar && <label className="sm:col-span-2 flex items-center gap-2 text-[13px] rounded-lg bg-sub px-3 py-2">
         <input type="checkbox" className="accent-[var(--brand)]" checked={!!d.announce_promotion} onChange={v => set('announce_promotion', v.target.checked)} />
         {L('إعلان المسمى الجديد (ترقية) للزملاء في الساحة', 'Announce the new title (promotion) to colleagues in the Space')}</label>}

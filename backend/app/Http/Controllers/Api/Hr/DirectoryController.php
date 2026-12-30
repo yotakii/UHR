@@ -50,6 +50,32 @@ class DirectoryController extends Controller
         return $this->show($request, $id);
     }
 
+    /** 1.4: المسميات غير المتطابقة بين العربية والإنكليزية */
+    public function titleIssues(Request $request): JsonResponse
+    {
+        return response()->json(['data' => \App\Support\TitleCheck::report(Directory::scoped($request->user())->current()), 'can_edit' => Perm::can($request->user(), 'employees', 'edit')]);
+    }
+
+    /** المسمى صحيح كما هو: يخرج من قائمة المراجعة ما لم يتغيّر */
+    public function confirmTitle(Request $request): JsonResponse
+    {
+        $d = $request->validate(['kind' => ['required', 'in:employee,job,code'], 'id' => ['required', 'integer']]);
+        \App\Support\TitleCheck::confirm($d['kind'], $d['id'], Directory::scoped($request->user()));
+        return $this->titleIssues($request);
+    }
+
+    /** تصحيح المسمى مباشرة من قائمة المسميات غير المتطابقة */
+    public function fixTitle(Request $request, int $id): JsonResponse
+    {
+        $d = $request->validate(['title_ar' => ['required', 'string', 'max:190'], 'title_en' => ['required', 'string', 'max:190']]);
+        $e = Directory::scoped($request->user())->findOrFail($id);
+        \App\Support\TitleCheck::guard($d['title_ar'], $d['title_en'], false, $e->job_id);
+        $by = $request->user();
+        $e->update(['title_ar' => trim($d['title_ar']), 'title_en' => trim($d['title_en'])]);
+        $e->log("تصحيح المسمى الوظيفي: {$e->title_ar} / {$e->title_en} — {$by->displayName('ar')}", "Job title corrected: {$e->title_ar} / {$e->title_en} — {$by->displayName('en')}");
+        return $this->titleIssues($request);
+    }
+
     public function card(Request $request, int $id, EmployeeProfile $profile): JsonResponse
     {
         $uid = $request->validate(['uid' => ['nullable', 'string', 'max:60']])['uid'] ?? null;

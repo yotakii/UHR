@@ -131,6 +131,9 @@ class EmployeeDirectoryTest extends TestCase
         $input = ['name' => $base['name_ar'], 'name_en' => $base['name_en'], 'gender' => $base['gender'], 'title_ar' => 'محاسب أول', 'title_en' => 'Senior accountant',
             'department_id' => $base['department_id'], 'location_id' => $base['location_id'], 'manager_id' => $this->emp('UHR-1001')->id,
             'email' => $base['email'], 'phone' => '+963 933 000 111', 'national_id' => $base['national_id'], 'dob' => $base['dob']];
+        // 1.4: المسمى الجديد يخالف مسمى الدليل المربوط بالموظف ← يُطلب التأكيد أولاً
+        $this->putJson("/api/hr/employees/{$e->id}", $input)->assertUnprocessable()->assertJsonPath('code', 'title_mismatch');
+        $input['confirm_title'] = true;
         $d = $this->putJson("/api/hr/employees/{$e->id}", $input)->assertOk()->json('data');
         $this->assertSame('محاسب أول', $d['title']['ar']);
         $this->assertSame($this->emp('UHR-1001')->id, $d['manager']['id']);

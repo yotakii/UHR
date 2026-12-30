@@ -50,6 +50,7 @@ export interface NewEmployeeInput {
   basic: number | ''; housing: number | ''; transport: number | ''; fuel: number | ''
   // رموز دليل الترميز (الدفعة 18)
   job_id: number | null; grade_id: number | null; contract_type_id: number | null; worker_category_id: number | null; cost_center_id: number | null
+  confirm_title?: boolean
 }
 export const useLookups = (enabled = true) => useQuery({ queryKey: ['hr', 'employee-lookups'], queryFn: () => api<Lookups>('/hr/employees/lookups'), enabled })
 export const useCreateEmployee = () => useMutation({
@@ -76,6 +77,7 @@ export interface MyDocs {
   employee: { name: Bi; code: string; national_id: string | null; title: Bi; status: EmpStatus }
   undertakings: { f22: Sig; f20: Sig & { mother_name: string | null }; conduct: Sig } | null
   pending: AssetRow[]; signed: AssetRow[]
+  biometrics?: Biometrics   // 1.11: توقيعي وبصمتي
   files?: EmpDoc[]   // 74: مستندات تطلب توقيعي بموعد
 }
 export type DocKey = 'f22' | 'f20' | 'conduct' | 'asset'
@@ -87,6 +89,14 @@ export const useSignDoc = () => useMutation({
 export const useSignFile = () => useMutation({
   mutationFn: (v: { id: number; signature: string }) => api<MyDocs>(`/me/documents/files/${v.id}/sign`, { method: 'POST', json: { signature: v.signature } }),
   onSuccess: d => { queryClient.setQueryData(['me', 'documents'], d); queryClient.invalidateQueries({ queryKey: ['notices'] }) },
+})
+/** 1.11: توقيعي وبصمتي — مرة واحدة */
+export const useMyBiometrics = () => useMutation({
+  mutationFn: (v: { signature?: string; fingerprint?: File | null }) => {
+    const fd = new FormData(); if (v.signature) fd.append('signature', v.signature); if (v.fingerprint) fd.append('fingerprint', v.fingerprint)
+    return api<MyDocs>('/me/documents/biometrics', { method: 'POST', body: fd })
+  },
+  onSuccess: d => queryClient.setQueryData(['me', 'documents'], d),
 })
 /** عدد الوثائق بانتظار التوقيع (لشارة القائمة) */
 export const pendingDocs = (d?: MyDocs) => !d ? 0 : d.pending.length + (d.files?.length ?? 0) + (d.undertakings ? (['f22', 'f20', 'conduct'] as const).filter(k => !d.undertakings![k].signed_at).length : 0)

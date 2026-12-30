@@ -92,9 +92,12 @@ class PraiseTest extends TestCase
 
         // ترقية بخيار الإعلان
         $this->login('hr@uniqueness.sy');
-        $this->putJson("/api/hr/employees/{$samer->id}", array_merge($this->profilePayload($samer->fresh()), ['title_ar' => 'مهندس شبكات أول', 'announce_promotion' => true]))->assertOk();
+        // 1.4: تغيير المسمى العربي وحده يُرفض حتى يؤكَّد، ولا تُنشر ترقية
+        $this->putJson("/api/hr/employees/{$samer->id}", array_merge($this->profilePayload($samer->fresh()), ['title_ar' => 'مهندس شبكات أول', 'announce_promotion' => true]))->assertUnprocessable()->assertJsonPath('code', 'title_mismatch');
+        $this->assertSame(0, Celebration::allCompanies()->where('kind', 'promotion')->count());
+        $this->putJson("/api/hr/employees/{$samer->id}", array_merge($this->profilePayload($samer->fresh()), ['title_ar' => 'مهندس شبكات أول', 'announce_promotion' => true, 'confirm_title' => true]))->assertOk();
         $this->assertSame(1, Celebration::allCompanies()->where('kind', 'promotion')->count());
-        $this->putJson("/api/hr/employees/{$samer->id}", array_merge($this->profilePayload($samer->fresh()), ['title_ar' => 'مهندس شبكات رئيسي']))->assertOk();
+        $this->putJson("/api/hr/employees/{$samer->id}", array_merge($this->profilePayload($samer->fresh()), ['title_ar' => 'مهندس شبكات رئيسي', 'confirm_title' => true]))->assertOk();
         $this->assertSame(1, Celebration::allCompanies()->where('kind', 'promotion')->count());   // بلا خيار الإعلان
     }
 

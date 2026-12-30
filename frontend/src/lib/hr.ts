@@ -19,6 +19,7 @@ export type Workplace = 'onsite' | 'remote' | 'hybrid'
 export type JobInterview = { questions: Bi[]; skills: Bi[] }
 export type MatchWeights = Record<'exp' | 'deg' | 'sal' | 'eng' | 'file', number>
 export interface JobInput {
+  confirm_title?: boolean
   title_ar: string; title_en: string; department_id: number | ''; location_id: number | ''; employment_type: string; workplace: Workplace; openings: number; min_years: number; degree: number
   salary_min: number | ''; salary_max: number | ''; currency: 'USD' | 'SYP'; summary_ar: string; summary_en: string; requirements: Bi[]
   visibility: Visibility; closes_at: string; hard_to_fill: boolean; requires_photo: boolean; status: 'draft' | 'open' | 'closed'
@@ -55,6 +56,7 @@ export function hrLink(link: string): string {
   if (k === 'recruitment') return '/hr/candidates'
   if (k === 'onboard') return `/hr/onboarding${id ? '/' + id : ''}`
   if (k === 'docs') return '/hr/my-documents'
+  if (k === 'my-attendance') return '/hr/my-attendance'
   if (k === 'requests') return '/hr/my-requests'
   if (k === 'payslip') return '/hr/my-payslip'
   if (k === 'discipline') return id ? `/hr/discipline?case=${id}` : '/hr/my-discipline'

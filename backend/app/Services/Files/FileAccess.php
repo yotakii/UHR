@@ -34,6 +34,7 @@ class FileAccess
         if ($c = Candidate::allCompanies()->where('cv_file_id', $f->id)->orWhere('photo_file_id', $f->id)->first()) {
             return ['module' => 'candidates', 'owner' => $c->user_id, 'label' => ($c->cv_file_id === $f->id ? 'cv:' : 'photo:').$c->ref];
         }
+        if ($cu = \App\Models\CvUpload::where('file_id', $f->id)->first()) return ['module' => 'candidates', 'owner' => null, 'label' => 'cv-upload:'.$cu->id];
         if ($o = Offer::with('candidate')->where('signature_file_id', $f->id)->first()) return ['module' => 'candidates', 'owner' => $o->candidate?->user_id, 'label' => 'offer-signature:'.$o->candidate?->ref];
         if ($a = Asset::with('employee.user')->where('signature_file_id', $f->id)->first()) return ['module' => 'assets', 'owner' => $a->employee?->user?->id, 'label' => 'asset-signature:'.$a->tag];
         if ($b = Onboarding::with('employee.user')->where('f22_signature_file_id', $f->id)->orWhere('f20_signature_file_id', $f->id)->first()) {

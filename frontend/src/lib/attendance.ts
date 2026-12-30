@@ -54,13 +54,14 @@ export interface PolicyValues {
   shift: Shift; work_days: number[]; overtime_rates: { day: number; night: number; rest: number; holiday: number }
   late_deduction: { tiers: Tier[]; exempt_upto: number; exempt_per_month: number; absent_after: number }
   overtime: { weekly_hours: number; daily_max: number; requires_assignment: boolean; max_continuous_hours: number }
-  terminal: { cooldown: number; incomplete_after: number; portal_checkin: boolean; geo_lat: number; geo_lng: number; geo_radius: number }
+  terminal: { cooldown: number; incomplete_after: number; checkout_remind: boolean; checkout_remind_after: number; portal_checkin: boolean; geo_lat: number; geo_lng: number; geo_radius: number }
   annual_leave: { first_year: number; standard: number; senior: number; standard_years: number; senior_years: number; senior_age: number; prorate_first_year: boolean }
   leave_rules: {
     notice: { max_days: number; days_before: number }[]; hourly_notice_days: number; exec_after_days: number; substitute_required: boolean; conflict_note_required: boolean
     emergency_per_year: number; emergency_report_hours: number; hourly_max_per_day: number; hourly_day_hours: number; unpaid_max_per_year: number
     reject_min: number; reminder_hours: number; justify_hours: number; probation_paid: boolean
     sick_first_days: number; sick_first_paid: number; sick_second_days: number; sick_second_paid: number
+    over_balance: 'note' | 'limit' | 'block'; over_balance_days: number
   }
   leave_types: LeaveTypePolicy[]
   payroll: { start_date: string | null; month_days: number; day_hours: number; absent_days: number; justified_absent_days: number; insurance_base: number; insurance_rate: number

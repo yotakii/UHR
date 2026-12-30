@@ -9,6 +9,7 @@ export type ReqStatus = 'pending_manager' | 'pending_hr' | 'pending_exec' | 'app
 export interface Step { id: number; level: number; role: Bi; status: 'waiting' | 'pending' | 'approved' | 'rejected' | 'skipped' | 'cancelled'; by: Bi | null; owner: Bi | null; delegate_for: Bi | null; note: string | null; at: string | null; overdue: boolean; moved_from?: Bi | null; can_transfer?: boolean }
 export interface Person { id: number; code: string; name: Bi; title: Bi }
 export interface ReqRow {
+  idle?: number   // إذن الرواتب: دقائق بقاء المبالغ ظاهرة بلا استخدام
   kind: 'leave' | 'justify' | 'overtime' | 'service' | 'penalty' | 'exit' | 'internal' | 'salary' | 'offer_budget' | 'contract_exception' | 'mission' | 'bonus' | 'engagement' | 'td_plan'; id: number; type: string; type_name: Bi; employee: Person | null; from: string; to: string; hours?: number | null; minutes?: number | null
   ref_date?: string | null; days?: number | null; reason: string; status: ReqStatus
   warnings: { over_balance?: { days: number; remaining: number }; over_sick?: { days: number; used: number; limit: number }; conflict?: (Bi & { from: string; to: string })[]; issue?: string }

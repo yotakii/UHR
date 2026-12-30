@@ -93,7 +93,10 @@ class LeaveService
         if ($t['key'] === 'annual' && $b['probation'] && ! $r['probation_paid']) $err['type'] = L::t('خلال فترة التجربة لا استحقاق مدفوع — اطلب إجازة غير مدفوعة بموافقة المدير.', 'No paid leave during probation — request unpaid leave with manager approval.');
         if ($t['key'] === 'emergency' && $b['emergency']['used'] >= $b['emergency']['limit']) $err['type'] = L::t("استُنفد عدد الإجازات الطارئة لهذه السنة ({$b['emergency']['limit']}).", "This year's emergency leaves are used up ({$b['emergency']['limit']}).");
         if ($t['balance'] === 'unpaid' && $b['unpaid']['used'] + $days > $b['unpaid']['limit']) $err['to'] = L::t("الحد السنوي للإجازة غير المدفوعة {$b['unpaid']['limit']} يوماً.", "The yearly unpaid limit is {$b['unpaid']['limit']} days.");
-        if ($t['balance'] === 'annual' && $days > $b['remaining']) $warn['over_balance'] = ['days' => $days, 'remaining' => $b['remaining']];
+        if ($t['balance'] === 'annual' && $days > $b['remaining']) {
+            if ($m = self::overBalance($b['remaining'] - $days, $b['remaining'], $r)) $err[$t['unit'] === 'hour' ? 'hours' : 'to'] = $m;
+            else $warn['over_balance'] = ['days' => $days, 'remaining' => $b['remaining']];
+        }
         if ($t['balance'] === 'sick' && $b['sick_limit'] > 0 && $b['sick'] + $days > $b['sick_limit']) $warn['over_sick'] = ['days' => $days, 'used' => $b['sick'], 'limit' => $b['sick_limit']];
 
         // مهلة التقديم حسب المدة (الطارئة والمرضية والوفاة وما شابهها معفاة)
@@ -123,6 +126,21 @@ class LeaveService
             if ($clash->isNotEmpty()) $warn['conflict'] = $clash->map(fn ($l) => ['ar' => $l->employee->name, 'en' => $l->employee->name_en, 'from' => $l->from->toDateString(), 'to' => $l->to->toDateString()])->values()->all();
         }
         return ['errors' => $err, 'warnings' => $warn, 'days' => $days, 'from' => $from, 'to' => $to, 'levels' => array_map(fn ($l) => ['ar' => $l['role_ar'], 'en' => $l['role_en']], $this->levels($e, $t, $days, $by))];
+    }
+
+    /**
+     * تقرير العميل 1.5: هل يمنع إعداد الشركة أن يصبح الرصيد السنوي $after (سالباً)؟ رسالة المنع أو null.
+     * note = مسموح بملاحظة من المعتمِد · limit = حتى over_balance_days يوماً تحت الصفر · block = ممنوع
+     */
+    private static function overBalance(float $after, float $remaining, array $r): ?string
+    {
+        $mode = $r['over_balance'] ?? 'note';
+        $max = $mode === 'limit' ? (float) ($r['over_balance_days'] ?? 0) : 0.0;
+        if ($after >= 0 || $mode === 'note' || round(-$after, 2) <= $max) return null;
+        $left = max(0, $remaining) + 0;
+        return $mode === 'block' || $max == 0.0
+            ? L::t("المدة أكبر من رصيدك المتبقي ({$left} يوم). قلّل المدة أو اطلب إجازة غير مدفوعة.", "This is more than your remaining balance ({$left} days). Shorten it or request unpaid leave.")
+            : L::t("يُسمح بتجاوز الرصيد حتى {$max} يوم فقط، والمتبقي لديك {$left} يوم.", "Going over the balance is allowed up to {$max} days only; you have {$left} days left.");
     }
 
     /** المستويات: سلسلة leave (المدير ← HR) + المدير التنفيذي للطويلة/غير المدفوعة؛ إجازة المدير التنفيذي للرئيس التنفيذي حصراً */
@@ -177,6 +195,11 @@ class LeaveService
         $needs = isset($w['over_balance']) || isset($w['over_sick']) || (isset($w['conflict']) && self::rules()['conflict_note_required']);
         $guard = function (LeaveRequest $l, RequestStep $s) {
             $last = ! RequestStep::where('subject_type', $s->subject_type)->where('subject_id', $s->subject_id)->where('status', 'waiting')->exists();
+            // الإعداد قد يتغيّر بعد تقديم الطلب: لا يُعتمد نهائياً ما يخالف حد الرصيد الساري (الرصيد هنا محسوم منه هذا الطلب)
+            if ($last && (self::type($l->type)['balance'] ?? null) === 'annual') {
+                $rem = $this->balance(Employee::findOrFail($l->employee_id))['remaining'];
+                if (self::overBalance($rem, $rem + (float) $l->days, self::rules())) throw new ApiException(L::t('لا يمكن اعتماد الطلب: يتجاوز رصيد الموظف الحد المسموح في سياسة الإجازات.', 'This cannot be approved: it exceeds the balance limit in the leave policy.'), 'over_balance', 409);
+            }
             if ($last && $l->type !== 'justify' && (self::type($l->type)['doc'] ?? 'none') === 'required' && ! $l->doc_file_id) {
                 throw new ApiException(L::t('المستند المطلوب لهذه الإجازة لم يُرفق بعد (تقرير طبي، عقد…). يرفقه الموظف من طلباته ثم يُعتمد.', 'The required document has not been attached yet (medical report, certificate…). The employee attaches it, then approve.'), 'doc_required', 409);
             }

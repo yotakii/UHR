@@ -61,6 +61,9 @@ export function DocumentSettings() {
           return <button key={r.key} disabled={!editable} aria-pressed={on} onClick={() => setC({ ...c, sensitive_roles: on ? c.sensitive_roles.filter(x => x !== r.key) : [...c.sensitive_roles, r.key] })}
             className={`rounded-full border px-3 h-8 text-[12.5px] font-semibold ${on ? 'border-brand bg-brand-soft text-brand' : 'border-line text-ink-2'} disabled:cursor-default`}>{bi(r, lang)}</button> })}</div>
         <p className="text-[12px] text-ink-3 mt-2">{L('والموظف يرى مستنداته دائماً.', 'Employees always see their own documents.')}</p>
+        <label className="flex items-start gap-2 mt-4 pt-3 border-t border-line-2 text-[13.5px]"><input type="checkbox" className="mt-1 accent-[var(--brand)]" disabled={!editable} checked={!!c.biometrics_reset} onChange={v => setC({ ...c, biometrics_reset: v.target.checked })} />
+          <span>{L('السماح للموارد البشرية بإتاحة إعادة تسجيل التوقيع أو البصمة، بسبب مكتوب', 'Let HR allow re-recording a signature or fingerprint, with a written reason')}
+            <span className="block text-[12px] text-ink-3">{L('التسجيل نفسه من حساب الموظف دائماً.', 'Recording itself is always done from the employee’s account.')}</span></span></label>
       </Panel>
     </div>
   </div>

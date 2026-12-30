@@ -47,12 +47,19 @@ class EmployeeDocController extends Controller
         return response()->json(['data' => EmployeeDocs::row($doc->load(['file', 'uploader']))], 201);
     }
 
-    public function biometrics(Request $request, int $id): JsonResponse
+    /** 1.11: التوقيع والبصمة يسجّلهما الموظف من حسابه — هنا الطلب منه فقط */
+    public function askBiometrics(Request $request, int $id): JsonResponse
     {
-        $d = $request->validate(['signature' => ['nullable', 'string', 'max:450000'], 'fingerprint' => ['nullable', 'file', 'max:5120']]);
         $e = Directory::scoped($request->user())->findOrFail($id);
-        $e = $this->docs->biometrics($e, $d['signature'] ?? null, $request->file('fingerprint'), $request->user());
+        $this->docs->askBiometrics($e);
         return response()->json(['data' => EmployeeDocs::biometricsOf($e)]);
+    }
+
+    public function resetBiometrics(Request $request, int $id): JsonResponse
+    {
+        $d = $request->validate(['what' => ['required', 'in:signature,fingerprint'], 'reason' => ['required', 'string', 'min:10', 'max:500']]);
+        $e = Directory::scoped($request->user())->findOrFail($id);
+        return response()->json(['data' => EmployeeDocs::biometricsOf($this->docs->resetBiometrics($e, $d['what'], trim($d['reason']), $request->user()))]);
     }
 
     public function archive(Request $request, int $id, int $docId): JsonResponse
@@ -82,6 +89,7 @@ class EmployeeDocController extends Controller
             'types.*.ar' => ['required', 'string', 'max:80'], 'types.*.en' => ['required', 'string', 'max:80'],
             'extensions' => ['required', 'array', 'min:1', 'max:15'], 'extensions.*' => ['required', 'string', 'regex:/^[a-z0-9]{2,5}$/', 'distinct', 'not_in:php,phtml,exe,bat,cmd,sh,js,html,htm,svg'],
             'max_mb' => ['required', 'integer', 'between:1,50'], 'alert_days' => ['required', 'integer', 'between:0,365'],
+            'biometrics_reset' => ['sometimes', 'boolean'],
             'sensitive_roles' => ['present', 'array'], 'sensitive_roles.*' => ['string', 'exists:roles,key'],
         ], [], ['types.*.key' => L::t('رمز النوع', 'Type code'), 'extensions.*' => L::t('الصيغة', 'Extension')]);
         // نوع مستخدم في مستندات قائمة لا يُحذف من القائمة
@@ -90,7 +98,7 @@ class EmployeeDocController extends Controller
         $before = Settings::docs();
         $new = ['types' => array_map(fn ($t) => ['key' => $t['key'], 'ar' => trim($t['ar']), 'en' => trim($t['en'])], $d['types']),
             'extensions' => array_values(array_map('strtolower', $d['extensions'])), 'max_mb' => (int) $d['max_mb'], 'alert_days' => (int) $d['alert_days'],
-            'sensitive_roles' => array_values($d['sensitive_roles'])];
+            'sensitive_roles' => array_values($d['sensitive_roles']), 'biometrics_reset' => (bool) ($d['biometrics_reset'] ?? $before['biometrics_reset'] ?? false)];
         Settings::put('docs', $new);
         Audit::record('settings.docs', null, $before, $new);
         return $this->settings();

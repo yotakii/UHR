@@ -86,12 +86,30 @@ class EmployeeFilesTest extends TestCase
         $this->postJson("/api/hr/employees/{$e->id}/documents/link", ['file_id' => $f->id])->assertUnprocessable()->assertJsonPath('code', 'already_linked');
         $this->postJson("/api/hr/employees/{$e->id}/documents/link", ['file_id' => $other->id])->assertUnprocessable()->assertJsonPath('code', 'not_linkable');
 
-        $this->post("/api/hr/employees/{$e->id}/biometrics", ['signature' => self::signature(), 'fingerprint' => UploadedFile::fake()->image('finger.png', 200, 200)])->assertOk();
+        // 1.11: لا تسجّل الموارد البشرية توقيع الموظف — تطلبه منه، ويسجّله من حسابه مرة واحدة
+        $this->post("/api/hr/employees/{$e->id}/biometrics", ['signature' => self::signature()], ['Accept' => 'application/json'])->assertNotFound();
+        $this->postJson("/api/hr/employees/{$e->id}/biometrics/request")->assertOk()->assertJsonPath('data.signature_locked', false);
+        $uid = User::where('employee_id', $e->id)->value('id');
+        $this->assertTrue(Notice::allCompanies()->where('user_id', $uid)->where('text_ar', 'like', '%توقيعك%')->exists());
+        $this->postJson("/api/hr/employees/{$e->id}/biometrics/reset", ['what' => 'signature', 'reason' => 'توقيع غير واضح في الملف'])->assertForbidden()->assertJsonPath('code', 'reset_off');
+
+        $this->login('samer.halabi@uniqueness.sy');
+        $this->post('/api/me/documents/biometrics', ['signature' => self::signature(), 'fingerprint' => UploadedFile::fake()->image('finger.png', 200, 200)])->assertOk()->assertJsonPath('biometrics.signature_locked', true);
+        $this->post('/api/me/documents/biometrics', ['signature' => self::signature()], ['Accept' => 'application/json'])->assertConflict()->assertJsonPath('code', 'biometrics_locked');
+        $this->login('hr@uniqueness.sy');
         $file = $this->getJson("/api/hr/employees/{$e->id}")->assertOk()->json('data.biometrics');
         $this->assertStringStartsWith('data:image/png', $file['signature']);
         $this->get("/api/files/{$file['fingerprint_id']}")->assertOk();
         $this->login('samer.halabi@uniqueness.sy');
         $this->get("/api/files/{$file['fingerprint_id']}")->assertOk();   // صاحبها
+
+        // إن سمح الإعداد: إلغاء المسجَّل بسبب، ثم يسجّله الموظف من جديد
+        Tenant::run($e->company_id, fn () => \App\Support\Settings::put('docs', ['biometrics_reset' => true] + \App\Support\Settings::docs()));
+        $this->login('hr@uniqueness.sy');
+        $this->postJson("/api/hr/employees/{$e->id}/biometrics/reset", ['what' => 'signature', 'reason' => 'قصير'])->assertUnprocessable();
+        $this->postJson("/api/hr/employees/{$e->id}/biometrics/reset", ['what' => 'signature', 'reason' => 'توقيع غير واضح في الملف'])->assertOk()->assertJsonPath('data.signature', null)->assertJsonPath('data.fingerprint_locked', true);
+        $this->login('samer.halabi@uniqueness.sy');
+        $this->post('/api/me/documents/biometrics', ['signature' => self::signature()])->assertOk()->assertJsonPath('biometrics.signature_locked', true);
     }
 
     public function test_onboarding_item_files_welcome_memo_and_form_text(): void

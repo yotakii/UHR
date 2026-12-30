@@ -70,3 +70,23 @@ export const useEraseApplication = () => useMutation({
   mutationFn: (v: { id: number; password: string }) => api<{ ok: boolean }>(`/me/applications/${v.id}/erase`, { method: 'POST', json: { password: v.password } }),
   onSuccess: () => queryClient.invalidateQueries({ queryKey: ['me'] }),
 })
+
+/* ---------- 1.14: سير ذاتية من ملفات الشركة ---------- */
+export interface CvUpload {
+  id: number; name: string; email: string | null; mobile: string | null; city: string | null; major: string | null; last_position: string | null; degree: number | null; years: number | null; note: string | null
+  status: 'active' | 'archived'; searchable: boolean; file: { id: number; name: string } | null; candidate: { id: number; job: Bi } | null; by: Bi | null; at: string
+}
+export interface CvUploadsPage { data: CvUpload[]; meta: { total: number; page: number; pages: number }; degrees: Bi[]; extensions: string[]; max_mb: number; jobs: { id: number; code: string; ar: string; en: string }[]; can: { edit: boolean } }
+const refetchUploads = () => queryClient.invalidateQueries({ queryKey: ['hr', 'cv-uploads'] })
+export const useCvUploads = (f: CvFilters) => useQuery({ queryKey: ['hr', 'cv-uploads', f], placeholderData: prev => prev, queryFn: () => api<CvUploadsPage>(`/hr/cv-uploads?${qs(f)}`) })
+export const uploadCv = (file: File) => { const fd = new FormData(); fd.append('file', file); fd.append('consent', '1'); return api<{ data: CvUpload }>('/hr/cv-uploads', { method: 'POST', body: fd }).then(r => r.data) }
+export { refetchUploads }
+export interface CvUploadInput { name: string; email: string | null; mobile: string | null; city: string | null; major: string | null; last_position: string | null; degree_level: number | null; years_exp: number | null; note: string | null }
+export const useSaveCvUpload = () => useMutation({ mutationFn: ({ id, ...v }: CvUploadInput & { id: number }) => api(`/hr/cv-uploads/${id}`, { method: 'PUT', json: v }), onSuccess: refetchUploads })
+export const useArchiveCvUpload = () => useMutation({ mutationFn: (v: { id: number; restore: boolean }) => api(`/hr/cv-uploads/${v.id}/archive`, { method: 'POST', json: { restore: v.restore } }), onSuccess: refetchUploads })
+export const useDeleteCvUpload = () => useMutation({ mutationFn: (id: number) => api(`/hr/cv-uploads/${id}`, { method: 'DELETE' }), onSuccess: refetchUploads })
+export interface CvToJob { job_id: number | ''; name: string; gender: 'M' | 'F' | ''; email: string; mobile: string; degree_level: number | ''; years_exp: number | '' }
+export const useCvToJob = () => useMutation({
+  mutationFn: ({ id, ...v }: CvToJob & { id: number }) => api<{ data: { candidate_id: number } }>(`/hr/cv-uploads/${id}/job`, { method: 'POST', json: v }).then(r => r.data),
+  onSuccess: () => { refetchUploads(); queryClient.invalidateQueries({ queryKey: ['hr', 'candidates'] }) },
+})

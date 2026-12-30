@@ -206,6 +206,14 @@ Artisan::command('agents:sweep', function () {
 })->purpose('Expire queued PC agent commands and alert HR about offline computers');
 Schedule::command('agents:sweep')->everyFiveMinutes();
 
+// 1.6: تذكير الموظف بتسجيل الخروج بعد نهاية ورديته (مرة واحدة لليوم)
+Artisan::command('attendance:remind-checkout', function () {
+    $n = 0;
+    foreach (\App\Models\Company::where('status', 'active')->pluck('id') as $id) \App\Support\Tenant::run($id, function () use (&$n) { $n += \App\Services\Attendance\CheckoutReminder::run(); });
+    $this->info("reminded {$n}");
+})->purpose('Remind employees who have not checked out');
+Schedule::command('attendance:remind-checkout')->everyFiveMinutes()->withoutOverlapping();
+
 // الحسابات التجريبية للشركات: تذكير قبل النهاية، ثم إشعار «قراءة فقط»، ثم القفل — كل حدث مرة واحدة
 Artisan::command('trials:sweep', function () {
     $this->info('Trial notices sent: '.app(\App\Services\Platform\Trials::class)->sweep().'.');

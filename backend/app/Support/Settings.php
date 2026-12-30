@@ -111,6 +111,8 @@ class Settings
                 ['key' => 'license', 'ar' => 'رخصة / إجازة مزاولة', 'en' => 'License / permit'], ['key' => 'other', 'ar' => 'أخرى', 'en' => 'Other'],
             ],
             'extensions' => ['pdf', 'jpg', 'jpeg', 'png', 'docx'], 'max_mb' => 10, 'alert_days' => 30, 'sensitive_roles' => ['hr_director', 'hr_officer'],
+            // توقيع الموظف وبصمته من حسابه ولمرة واحدة (تقرير العميل 1.11)؛ true = تستطيع الموارد البشرية إتاحة التسجيل من جديد بسبب مكتوب
+            'biometrics_reset' => false,
         ],
         // سجل التدقيق (SRS §10.14): أيام العرض في الواجهة، ثم أرشيف دائم بلا حذف
         'audit' => ['visible_days' => 30],
@@ -436,7 +438,7 @@ class Settings
         'overtime' => ['weekly_hours' => 48, 'daily_max' => 120, 'requires_assignment' => true, 'max_continuous_hours' => 10],
         // جهاز الحضور: تجاهل التمرير المكرر خلال cooldown ثانية، واليوم بلا خروج «ناقص» بعد incomplete_after دقيقة من نهاية الوردية
         // portal_checkin: زر «تسجيل الحضور» من بوابة الموظف (M14)؛ geo_*: نطاق جغرافي اختياري (نصف القطر 0 = بلا قيد)
-        'terminal' => ['cooldown' => 10, 'incomplete_after' => 120, 'portal_checkin' => true, 'geo_lat' => 0, 'geo_lng' => 0, 'geo_radius' => 0],
+        'terminal' => ['cooldown' => 10, 'incomplete_after' => 120, 'checkout_remind' => true, 'checkout_remind_after' => 10, 'portal_checkin' => true, 'geo_lat' => 0, 'geo_lng' => 0, 'geo_radius' => 0],
         // الاستحقاق السنوي (HR.01-01): first_year حتى standard_years سنوات خدمة (السنة الأولى بالنسبة إن prorate_first_year)،
         // standard بعدها، senior بعد senior_years أو بعمر senior_age
         'annual_leave' => ['first_year' => 14, 'standard' => 21, 'senior' => 30, 'standard_years' => 5, 'senior_years' => 10, 'senior_age' => 50, 'prorate_first_year' => true],
@@ -449,6 +451,8 @@ class Settings
             'unpaid_max_per_year' => 30, 'reject_min' => 10, 'reminder_hours' => 24, 'justify_hours' => 48, 'probation_paid' => false,
             // المرضية (نظام العاملين م. الإجازة المرضية): 90 يوماً بـ70٪ ثم 90 يوماً بـ80٪ في السنة — الحد السنوي = مجموعهما
             'sick_first_days' => 90, 'sick_first_paid' => 70, 'sick_second_days' => 90, 'sick_second_paid' => 80,
+            // تجاوز الرصيد السنوي (تقرير العميل 1.5): note = مسموح بملاحظة إلزامية من المعتمِد، limit = مسموح حتى over_balance_days يوماً، block = ممنوع
+            'over_balance' => 'note', 'over_balance_days' => 2,
         ],
         // أنواع الإجازات (HR.01-01 + نظام العاملين): paid نسبة الأجر، balance من أي رصيد، max_days للطلب، notice تطبيق مهلة التقديم،
         // doc المستند (none|optional|required)، after_months شرط خدمة، confirmed بعد التجربة، once مرة واحدة، calendar أيام تقويمية، exec مستوى ثالث دائماً

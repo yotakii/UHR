@@ -96,7 +96,7 @@ class AttendancePolicies
             'late_deduction' => ['tiers' => ['required', 'array', 'min:1', 'max:10'], 'tiers.*.from' => ['required', 'integer', 'between:1,600'], 'tiers.*.to' => ['required', 'integer', 'between:1,600'],
                 'tiers.*.factor' => ['required', 'numeric', 'between:0,10'], 'exempt_upto' => ['required', 'integer', 'between:0,120'], 'exempt_per_month' => ['required', 'integer', 'between:0,31'], 'absent_after' => ['required', 'integer', 'between:1,600']],
             'overtime' => ['weekly_hours' => ['required', 'integer', 'between:1,84'], 'daily_max' => ['required', 'integer', 'between:0,720'], 'requires_assignment' => ['required', 'boolean'], 'max_continuous_hours' => ['required', 'integer', 'between:1,24']],
-            'terminal' => ['cooldown' => ['required', 'integer', 'between:0,3600'], 'incomplete_after' => ['required', 'integer', 'between:0,720'], 'portal_checkin' => ['required', 'boolean'],
+            'terminal' => ['cooldown' => ['required', 'integer', 'between:0,3600'], 'incomplete_after' => ['required', 'integer', 'between:0,720'], 'checkout_remind' => ['sometimes', 'boolean'], 'checkout_remind_after' => ['sometimes', 'integer', 'between:0,240'], 'portal_checkin' => ['required', 'boolean'],
                 'geo_lat' => ['required', 'numeric', 'between:-90,90'], 'geo_lng' => ['required', 'numeric', 'between:-180,180'], 'geo_radius' => ['required', 'integer', 'between:0,50000']],
             'exit' => ['notice_days' => ['required', 'integer', 'between:0,180'], 'decision_days' => ['required', 'integer', 'between:1,90'], 'notice_pay_months' => ['required', 'numeric', 'between:0,12'],
                 'death_grant_months' => ['required', 'numeric', 'between:0,12'], 'insurance_days' => ['required', 'integer', 'between:1,90'],
@@ -111,6 +111,7 @@ class AttendancePolicies
                 'standard_years' => ['required', 'numeric', 'between:0,40'], 'senior_years' => ['required', 'numeric', 'between:0,50', 'gte:standard_years'], 'senior_age' => ['required', 'integer', 'between:18,80'], 'prorate_first_year' => ['required', 'boolean']],
             'leave_rules' => ['notice' => ['required', 'array', 'min:1', 'max:10'], 'notice.*.max_days' => ['required', 'integer', 'between:1,365', 'distinct'], 'notice.*.days_before' => ['required', 'integer', 'between:0,90'],
                 'hourly_notice_days' => ['required', 'integer', 'between:0,30'], 'exec_after_days' => ['required', 'integer', 'between:1,365'], 'substitute_required' => ['required', 'boolean'], 'conflict_note_required' => ['required', 'boolean'],
+                'over_balance' => ['sometimes', 'in:note,limit,block'], 'over_balance_days' => ['sometimes', 'numeric', 'between:0,60'],
                 'emergency_per_year' => ['required', 'integer', 'between:0,30'], 'emergency_report_hours' => ['required', 'integer', 'between:1,168'], 'hourly_max_per_day' => ['required', 'integer', 'between:1,12'],
                 'hourly_day_hours' => ['required', 'integer', 'between:1,12'], 'unpaid_max_per_year' => ['required', 'integer', 'between:0,365'], 'reject_min' => ['required', 'integer', 'between:1,200'],
                 'reminder_hours' => ['required', 'integer', 'between:1,168'], 'justify_hours' => ['required', 'integer', 'between:1,720'], 'probation_paid' => ['required', 'boolean'],
@@ -137,7 +138,7 @@ class AttendancePolicies
             $out = [];
             foreach (Settings::POLICY_DEFAULTS['leave_rules'] as $k => $x) $out[$k] = $k === 'notice'
                 ? collect($d['notice'])->map(fn ($n) => ['max_days' => (int) $n['max_days'], 'days_before' => (int) $n['days_before']])->sortBy('max_days')->values()->all()
-                : (is_bool($x) ? (bool) $d[$k] : (int) $d[$k]);
+                : ($k === 'over_balance' ? ($d[$k] ?? $x) : ($k === 'over_balance_days' ? (float) ($d[$k] ?? $x) : (is_bool($x) ? (bool) $d[$k] : (int) $d[$k])));
             return $out;
         }
         $d = Validator::make($key === 'work_days' ? ['days' => $v] : $v, $rules)->validate();

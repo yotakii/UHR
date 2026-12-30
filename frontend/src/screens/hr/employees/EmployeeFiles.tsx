@@ -1,45 +1,33 @@
-import { useRef, useState } from 'react'
-import { Fingerprint, Link2, Loader2, PenLine, Upload } from 'lucide-react'
+import { useState } from 'react'
+import { Fingerprint, Link2, Loader2, PenLine } from 'lucide-react'
 import { useL, useLang, fmtDateTime } from '../../../lib/store'
-import { ApiError } from '../../../lib/api'
 import { fileUrl } from '../../../lib/console'
-import { useLinkable, useLinkDoc, useSaveBiometrics, type Biometrics } from '../../../lib/employees'
-import { Btn, Empty, Field, Modal, Panel, SignaturePad, toast } from '../../../ui/kit'
+import { useAskBiometrics, useLinkable, useLinkDoc, useResetBiometrics, type Biometrics } from '../../../lib/employees'
+import { DecisionDialog } from '../../../ui/decision'
+import { Btn, Empty, Modal, Panel, toast } from '../../../ui/kit'
 
-/** توقيع الموظف وبصمته (ملاحظة 49): يُسجَّلان عند المباشرة ويبقيان في ملفه */
+/**
+ * توقيع الموظف وبصمته (ملاحظة 49، وتقرير العميل 1.11): للعرض فقط — يسجّلهما الموظف من حسابه ولمرة واحدة.
+ * الموارد البشرية تطلب التسجيل، وتتيح إعادته بسبب مكتوب إن سمح إعداد الشركة.
+ */
 export function BiometricsPanel({ emp, b, canEdit }: { emp: number; b?: Biometrics; canEdit: boolean }) {
   const L = useL(); const lang = useLang()
-  const [open, setOpen] = useState(false)
-  return <Panel title={L('توقيع الموظف وبصمته', 'Signature & fingerprint')} sub={b?.at ? L(`سُجّلا ${fmtDateTime(b.at, 'ar')}`, `Recorded ${fmtDateTime(b.at, lang)}`) : L('يُسجَّلان عند المباشرة.', 'Recorded at onboarding.')}
-    action={canEdit && <Btn size="sm" icon={<PenLine size={14} />} onClick={() => setOpen(true)}>{b?.at ? L('تحديث', 'Update') : L('تسجيل', 'Record')}</Btn>}>
+  const ask = useAskBiometrics(emp); const reset = useResetBiometrics(emp)
+  const [undo, setUndo] = useState<'signature' | 'fingerprint' | null>(null)
+  const missing = !b?.signature || !b?.fingerprint_id
+  const again = (k: 'signature' | 'fingerprint') => canEdit && b?.can_reset && <button type="button" className="text-[12px] font-semibold text-brand" onClick={() => setUndo(k)}>{L('إتاحة إعادة التسجيل', 'Allow re-recording')}</button>
+  return <Panel title={L('توقيع الموظف وبصمته', 'Signature & fingerprint')} sub={b?.at ? L(`سُجّلا ${fmtDateTime(b.at, 'ar')}`, `Recorded ${fmtDateTime(b.at, lang)}`) : L('يسجّلهما الموظف من حسابه، من صفحة «وثائق للتوقيع».', 'Employees record them from their own account, on “Documents to sign”.')}
+    action={canEdit && missing && <Btn size="sm" icon={ask.isPending ? <Loader2 size={14} className="animate-spin" /> : <PenLine size={14} />} disabled={ask.isPending || !b?.has_account}
+      onClick={() => ask.mutate(undefined, { onSuccess: () => toast(L('أُرسل الطلب إلى الموظف', 'Request sent to the employee')), onError: x => toast((x as Error).message) })}>{L('طلب التسجيل من الموظف', 'Ask the employee')}</Btn>}>
     <div className="grid grid-cols-2 gap-3">
-      <div className="rounded-xl border border-line p-3 min-h-[110px] grid place-items-center">{b?.signature ? <img src={b.signature} alt={L('التوقيع', 'Signature')} className="max-h-20 bg-white rounded p-1" /> : <span className="text-[12.5px] text-ink-3">{L('لا توقيع', 'No signature')}</span>}</div>
-      <div className="rounded-xl border border-line p-3 min-h-[110px] grid place-items-center">{b?.fingerprint_id ? <img src={fileUrl(b.fingerprint_id, true)} alt={L('البصمة', 'Fingerprint')} className="max-h-24 bg-white rounded p-1" /> : <span className="text-[12.5px] text-ink-3 inline-flex items-center gap-1"><Fingerprint size={15} />{L('لا بصمة', 'No fingerprint')}</span>}</div>
+      <div className="rounded-xl border border-line p-3 min-h-[110px] grid place-items-center gap-2 text-center">{b?.signature ? <><img src={b.signature} alt={L('التوقيع', 'Signature')} className="max-h-20 bg-white rounded p-1" />{again('signature')}</> : <span className="text-[12.5px] text-ink-3">{L('لا توقيع', 'No signature')}</span>}</div>
+      <div className="rounded-xl border border-line p-3 min-h-[110px] grid place-items-center gap-2 text-center">{b?.fingerprint_id ? <><img src={fileUrl(b.fingerprint_id, true)} alt={L('البصمة', 'Fingerprint')} className="max-h-24 bg-white rounded p-1" />{again('fingerprint')}</> : <span className="text-[12.5px] text-ink-3 inline-flex items-center gap-1"><Fingerprint size={15} />{L('لا بصمة', 'No fingerprint')}</span>}</div>
     </div>
-    {open && <BiometricsModal emp={emp} onClose={() => setOpen(false)} />}
+    {canEdit && missing && b && !b.has_account && <p className="text-[12.5px] text-ink-3 mt-2">{L('ليس للموظف حساب بعد؛ أنشئ حسابه من «المستخدمون والأدوار» ليسجّلهما.', 'This employee has no account yet; create it under “Users & roles” first.')}</p>}
+    <DecisionDialog open={!!undo} onClose={() => setUndo(null)} tone="danger" reasonRequired title={undo === 'fingerprint' ? L('إتاحة إعادة تسجيل البصمة', 'Allow re-recording the fingerprint') : L('إتاحة إعادة تسجيل التوقيع', 'Allow re-recording the signature')}
+      subject={L('يُلغى المسجَّل حالياً، ويصل الموظف إشعار ليسجّله من حسابه. يُحفظ السبب في سجل التدقيق.', 'The current one is cleared and the employee is notified to record it again. The reason is kept in the audit log.')}
+      confirmLabel={L('إلغاء المسجَّل', 'Clear it')} onConfirm={reason => reset.mutateAsync({ what: undo!, reason }).then(() => toast(L('أُتيح التسجيل من جديد', 'Re-recording allowed')))} />
   </Panel>
-}
-
-function BiometricsModal({ emp, onClose }: { emp: number; onClose: () => void }) {
-  const L = useL()
-  const save = useSaveBiometrics(emp)
-  const [sig, setSig] = useState<string | undefined>()
-  const [finger, setFinger] = useState<File | null>(null)
-  const input = useRef<HTMLInputElement>(null)
-  const err = save.error instanceof ApiError ? save.error : null
-  return <Modal open onClose={() => !save.isPending && onClose()} title={L('تسجيل توقيع الموظف وبصمته', "Record the employee's signature & fingerprint")} width={560}
-    footer={<><Btn onClick={onClose} disabled={save.isPending}>{L('إلغاء', 'Cancel')}</Btn>
-      <Btn kind="primary" disabled={(!sig && !finger) || save.isPending} icon={save.isPending ? <Loader2 size={15} className="animate-spin" /> : undefined}
-        onClick={() => save.mutate({ signature: sig, fingerprint: finger }, { onSuccess: () => { toast(L('حُفظ', 'Saved')); onClose() } })}>{L('حفظ', 'Save')}</Btn></>}>
-    <div className="space-y-4">
-      <Field label={L('التوقيع', 'Signature')} div hint={L('يوقّع الموظف بنفسه على هذا الجهاز.', 'The employee signs on this device.')} error={err?.field('signature')}><SignaturePad value={sig} onChange={setSig} /></Field>
-      <Field label={L('البصمة', 'Fingerprint')} div hint={L('صورة من ماسح البصمة (PNG أو JPG).', 'An image from the fingerprint scanner (PNG or JPG).')} error={err?.field('fingerprint')}>
-        <div className="flex items-center gap-2 min-w-0"><Btn type="button" size="sm" icon={<Upload size={14} />} onClick={() => input.current?.click()}>{L('اختر الصورة', 'Choose image')}</Btn>
-          <span className="text-[13px] text-ink-2 truncate">{finger?.name ?? L('لم تُختر صورة', 'No image chosen')}</span>
-          <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/bmp" className="hidden" onChange={v => setFinger(v.target.files?.[0] ?? null)} /></div></Field>
-      {err && !Object.keys(err.errors).length && <p role="alert" className="text-[13px] text-danger">{err.message}</p>}
-    </div>
-  </Modal>
 }
 
 /** ربط ملف موجود في النظام بملف الموظف (49): السيرة الذاتية، مستندات الإجازات، توقيعات المباشرة */

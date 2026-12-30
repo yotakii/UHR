@@ -134,10 +134,12 @@ class NewEmployee
         \App\Services\Codes\Codebook::requireLive();
         [$v, $err] = self::check($input, false);
         if ($err) throw ValidationException::withMessages(array_map(fn ($m) => [$m], $err));
-        return DB::transaction(function () use ($v, $assetIds, $by) {
+        $titleOk = \App\Support\TitleCheck::guard($v['title_ar'], $v['title_en'], $input['confirm_title'] ?? false, $v['job_id'] ?? null);   // 1.4
+        return DB::transaction(function () use ($v, $assetIds, $by, $titleOk) {
             $assets = Asset::whereIn('id', $assetIds)->lockForUpdate()->get();
             if ($assets->count() !== count(array_unique($assetIds)) || $assets->contains(fn ($a) => $a->status !== 'available')) throw ApiException::field('asset_ids', L::t('بعض العهد المختارة لم تعد متاحة — حدّث القائمة.', 'Some selected assets are no longer available — refresh the list.'), 'asset_unavailable');
             $e = $this->make($v, 'onboarding', Counters::employeeCode(self::codeCtx($v)), Employee::newNfcUid());
+            if ($titleOk) $e->update(['title_ok' => $titleOk]);
             Onboarding::create(['employee_id' => $e->id, 'checklist' => F19::blank(0, 13)]);
             \App\Services\Training\Records::qualify($e);   // WF-05: برنامج تأهيل الموظف الجديد F-01
             \App\Services\Contracts\Contracts::forNewEmployee($e, $by);   // عقد بانتظار التواقيع (الجزء D)

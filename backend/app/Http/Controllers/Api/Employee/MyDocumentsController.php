@@ -31,6 +31,7 @@ class MyDocumentsController extends Controller
             'pending' => $assets->where('status', 'pending_ack')->values()->map(fn ($a) => HrOnboarding::asset($a)),
             'signed' => $assets->where('status', 'assigned')->values()->map(fn ($a) => HrOnboarding::asset($a)),
             'files' => \App\Services\People\EmployeeDocs::toSign($e),   // 74: مستندات تطلب توقيعي بموعد
+            'biometrics' => \App\Services\People\EmployeeDocs::biometricsOf($e),   // 1.11: توقيعي وبصمتي — من حسابي ولمرة واحدة
         ]);
     }
 
@@ -41,6 +42,14 @@ class MyDocumentsController extends Controller
             'asset_id' => ['required_if:doc,asset', 'integer'], 'mother_name' => ['nullable', 'string', 'max:120'],
         ]);
         $this->flow->sign($this->me($request), $d['doc'], $d['signature'] ?? null, $d);
+        return $this->index($request);
+    }
+
+    /** 1.11: يسجّل الموظف توقيعه وبصمته من حسابه */
+    public function biometrics(Request $request): JsonResponse
+    {
+        $d = $request->validate(['signature' => ['nullable', 'string', 'max:450000'], 'fingerprint' => ['nullable', 'file', 'max:5120']]);
+        app(\App\Services\People\EmployeeDocs::class)->biometrics($this->me($request), $d['signature'] ?? null, $request->file('fingerprint'), $request->user());
         return $this->index($request);
     }
 

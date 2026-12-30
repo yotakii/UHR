@@ -71,7 +71,8 @@ class CvDatabase
                 $c->log("أرشفة تلقائية للسيرة بعد انتهاء مدة الاحتفاظ ({$months} شهراً)", "CV archived automatically after the retention period ({$months} months)", 'warn');
                 $n++;
             });
-        return $n;
+        // السير المرفوعة من ملفات الشركة (1.14): المدة نفسها من تاريخ آخر تعديل
+        return $n + \App\Models\CvUpload::where('status', 'active')->where('updated_at', '<', now()->subMonths($months))->update(['status' => 'archived', 'archived_at' => now()]);
     }
 
     /**

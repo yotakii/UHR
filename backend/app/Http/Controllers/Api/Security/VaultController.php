@@ -81,7 +81,7 @@ class VaultController extends Controller
     {
         $u = $r->user();
         $rows = SalaryGrant::with(SalaryGrants::WITH)->where('user_id', $u->id)->latest('id')->limit(10)->get();
-        return response()->json(['data' => $rows->map(fn ($g) => SalaryGrants::row($g, $u))->values(), 'needed' => SalaryVault::needsGrant($u), 'hours' => (int) Settings::vault()['grant_hours'],
+        return response()->json(['data' => $rows->map(fn ($g) => SalaryGrants::row($g, $u))->values(), 'needed' => SalaryVault::needsGrant($u), 'hours' => (int) Settings::vault()['grant_hours'], 'idle' => (int) Settings::vault()['unlock_minutes'],
             'departments' => Department::orderBy('id')->get()->map(fn ($d) => ['id' => $d->id, 'ar' => $d->name_ar, 'en' => $d->name_en])->values()]);
     }
 
