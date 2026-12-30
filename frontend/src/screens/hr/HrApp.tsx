@@ -23,6 +23,7 @@ import { RecruitmentSettings } from './RecruitmentSettings'
 import { Board } from './recruitment/Board'
 import { CandidateFile } from './recruitment/CandidateFile'
 import { MyApprovals } from './recruitment/Approvals'
+import { useMyApprovals } from '../../lib/candidates'
 import { JobTest } from './recruitment/JobTest'
 import { CvDatabase } from './recruitment/CvDatabase'
 import { CvScreening } from './recruitment/CvScreening'
@@ -30,6 +31,7 @@ import { TalentDiscover } from './talent/TalentDiscover'
 import { Institute } from './talent/Institute'
 import { SpaceApp } from '../space/Space'
 import { SpaceSettings } from './SpaceSettings'
+import { TaskPolicySettings } from './TaskPolicySettings'
 import { AssistantSettings } from './AssistantSettings'
 import { OnboardingList } from './onboarding/OnboardingList'
 import { OnboardPage } from './onboarding/OnboardPage'
@@ -102,6 +104,7 @@ export function HrApp({ user }: { user: SessionUser }) {
   const route = useRoute()
   const dash = useDashboard().data
   const inbox = useInbox().data
+  const hiring = useMyApprovals().data   // العدّاد من مصدر الصفحة نفسه (1.8)
   const count = (...kinds: string[]) => dash?.tasks.filter(t => kinds.includes(t.kind)).length
   const g1 = L('التوظيف والتعيين', 'Hiring'), g2 = L('شؤون الموظفين', 'People'), g3 = L('الرؤى', 'Insights'), g4 = L('الإعدادات', 'Settings')
 
@@ -118,7 +121,7 @@ export function HrApp({ user }: { user: SessionUser }) {
     { item: { to: '/hr/talent', icon: <Handshake size={18} />, label: L('اكتشاف المواهب', 'Talent discovery'), group: g1 }, module: 'talent', view: () => <TalentDiscover /> },
     { item: { to: '/hr/cv', icon: <FileSearch size={18} />, label: L('قاعدة السير الذاتية', 'CV database'), group: g1 }, module: 'candidates', view: () => <CvDatabase /> },
     // «اعتماداتي» لكل حساب في الشركة: طلبات المسار الموحد (إجازات، تبريرات، إضافي) وقرارات التعيين F-31 حين تصل لمستواه
-    { item: { to: '/hr/approvals', icon: <Stamp size={18} />, label: L('اعتماداتي', 'My approvals'), count: (inbox?.data.length ?? 0) + (dash?.tasks.filter(t => t.link === 'approvals' && t.kind === 'appointment').length ?? 0) || undefined, group: g1 },
+    { item: { to: '/hr/approvals', icon: <Stamp size={18} />, label: L('اعتماداتي', 'My approvals'), count: (inbox?.data.length ?? 0) + (hiring?.length ?? 0) || undefined, group: g1 },
       module: () => user.company?.plan !== 'institute', view: () => <div className="space-y-6"><TeamApprovals /><MyApprovals embedded /></div> },
     { item: { to: '/hr/onboarding', icon: <UserPlus size={18} />, label: L('التعيين والمباشرة', 'Appointment & onboarding'), count: count('appointment', 'onboarding'), group: g1 }, module: 'employees',
       view: () => route.parts[2] && /^\d+$/.test(route.parts[2]) ? <OnboardPage id={Number(route.parts[2])} /> : <OnboardingList user={user} /> },
@@ -171,6 +174,7 @@ export function HrApp({ user }: { user: SessionUser }) {
     { item: { to: '/hr/settings/chains', icon: <GitBranch size={18} />, label: L('سلاسل الاعتماد', 'Approval chains'), group: g4, hidden: true }, section: 'org', module: 'settings', view: () => <Chains /> },
     { item: { to: '/hr/settings/channels', icon: <BellRing size={18} />, label: L('قنوات الإشعار والقوالب', 'Notification channels'), group: g4, hidden: true }, section: 'system', module: 'settings', view: () => <Channels /> },
     { item: { to: '/hr/settings/policies', icon: <Settings2 size={18} />, label: L('سياسات الدوام والإجازات', 'Work & leave policies'), group: g4, hidden: true }, section: 'rules', module: 'policies', view: () => <PolicySettings /> },
+    { item: { to: '/hr/settings/tasks', icon: <SlidersHorizontal size={17} />, label: L('سياسة المهام ومؤشرات الأداء', 'Tasks & KPIs policy'), group: g4, hidden: true }, section: 'rules', module: u => can(u, 'settings', 'edit'), view: () => <TaskPolicySettings /> },
     { item: { to: '/hr/settings/performance', icon: <SlidersHorizontal size={17} />, label: L('إعدادات الأداء والتقييم', 'Performance settings'), group: g4, hidden: true }, section: 'rules', module: u => can(u, 'settings', 'edit') && can(u, 'performance'), view: () => <PerformanceSettings /> },
     { item: { to: '/hr/settings/schedules', icon: <CalendarClock size={18} />, label: L('جداول الدوام والورديات', 'Work schedules & shifts'), group: g4, hidden: true }, section: 'rules', module: 'attendance', view: () => <Schedules /> },
     { item: { to: '/hr/settings/branches', icon: <MapPin size={18} />, label: L('الفروع والمناطق الزمنية', 'Branches & time zones'), group: g4, hidden: true }, section: 'org', module: 'attendance', view: () => <Branches /> },

@@ -28,7 +28,7 @@ class CandidateController extends Controller
         // ملاحظة 31: القائمة المختصرة حسب الفرع (مدينة الشاغر) لمن يتابع أكثر من فرع
         if ($f['branch'] ?? null) $q->whereHas('jobOpening', fn ($j) => $j->where('location_id', $f['branch']));
         if ($t = trim((string) ($f['q'] ?? ''))) {
-            $like = '%'.mb_strtolower($t).'%';
+            $like = \App\Support\Like::of(mb_strtolower($t));
             $q->where(fn ($w) => $w->whereRaw('lower(name) like ?', [$like])->orWhereRaw('lower(name_en) like ?', [$like])->orWhereRaw('lower(ref) like ?', [$like]));
         }
         return response()->json([

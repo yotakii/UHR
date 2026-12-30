@@ -31,7 +31,7 @@ class OffboardingController extends Controller
         $base = Resignation::whereIn('employee_id', Directory::scoped($u)->select('id'));
         $rows = (clone $base)->with(ExitCase::WITH)
             ->when($st === 'open', fn ($q) => $q->whereIn('status', Resignation::OPEN))->when($st === 'closed', fn ($q) => $q->whereNotIn('status', Resignation::OPEN))
-            ->when($f['q'] ?? null, fn ($q, $s) => $q->where(fn ($x) => $x->where('ref_no', 'ilike', "%{$s}%")->orWhereHas('employee', fn ($e) => $e->where('name', 'ilike', "%{$s}%")->orWhere('name_en', 'ilike', "%{$s}%")->orWhere('code', 'ilike', "%{$s}%"))))
+            ->when($f['q'] ?? null, fn ($q, $s) => $q->where(fn ($x) => $x->where('ref_no', 'ilike', \App\Support\Like::of($s))->orWhereHas('employee', fn ($e) => $e->where('name', 'ilike', \App\Support\Like::of($s))->orWhere('name_en', 'ilike', \App\Support\Like::of($s))->orWhere('code', 'ilike', \App\Support\Like::of($s)))))
             ->orderByRaw("case when status in ('pending_manager','pending_hr','pending_exec') then 0 when status = 'clearance' then 1 else 2 end")->latest('id')->limit(300)->get();
         $all = Perm::scope($u, 'employees') === 'all';
         return response()->json(['data' => $rows->map(fn ($r) => ExitCase::card($r, $u)),
@@ -69,8 +69,18 @@ class OffboardingController extends Controller
 
     public function signHandover(Request $request, int $id): JsonResponse
     {
-        $as = $request->validate(['as' => ['required', 'in:manager,hr']])['as'];
+        $as = $request->validate(['as' => ['required', 'in:employee,receiver,manager,hr']])['as'];
         return $this->out($request, $this->flow->signHandover($this->find($request, $id), $request->user()->loadMissing('roles'), $as));
+    }
+
+    public function absentLeaver(Request $request, int $id): JsonResponse
+    {
+        return $this->out($request, $this->flow->absentLeaver($this->find($request, $id), $request->user()->loadMissing('roles'), (string) $request->input('note')));
+    }
+
+    public function cancel(Request $request, int $id): JsonResponse
+    {
+        return $this->out($request, $this->flow->cancelTermination($this->find($request, $id), $request->user()->loadMissing('roles'), (string) $request->input('note')));
     }
 
     public function markItem(Request $request, int $id, string $section, string $item): JsonResponse

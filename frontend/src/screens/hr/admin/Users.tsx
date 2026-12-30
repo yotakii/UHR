@@ -69,20 +69,21 @@ export function Users() {
 function LinkSettings({ s, onClose }: { s: AccountSettings; onClose: () => void }) {
   const L = useL()
   const save = useSaveAccountSettings()
-  const [v, setV] = useState<AccountSettings>({ invite_hours: s.invite_hours, pw_min: s.pw_min ?? 8, pw_upper: !!s.pw_upper, pw_symbol: !!s.pw_symbol, max_attempts: s.max_attempts ?? 5, lock_minutes: s.lock_minutes ?? 5, email_domains: s.email_domains ?? [], reset_mode: s.reset_mode ?? 'email' })
+  const [v, setV] = useState<AccountSettings>({ invite_hours: s.invite_hours, pw_min: s.pw_min ?? 8, pw_upper: !!s.pw_upper, pw_symbol: !!s.pw_symbol, pw_enforce: s.pw_enforce ?? true, max_attempts: s.max_attempts ?? 5, lock_minutes: s.lock_minutes ?? 5, email_domains: s.email_domains ?? [], reset_mode: s.reset_mode ?? 'email' })
   const [domains, setDomains] = useState((s.email_domains ?? []).join(', '))
   const err = save.error instanceof ApiError ? save.error : null
   const num = (k: 'invite_hours' | 'pw_min' | 'max_attempts' | 'lock_minutes', label: string, min: number, max: number, hint?: string) =>
     <Field label={label} error={err?.field(k)} hint={hint}><input className="field num ltr text-start" type="number" min={min} max={max} value={v[k]} onChange={e => setV({ ...v, [k]: Number(e.target.value) })} /></Field>
-  const tog = (k: 'pw_upper' | 'pw_symbol', label: string) => <label className="flex items-center gap-2 text-[13.5px] cursor-pointer"><input type="checkbox" className="accent-[var(--primary)] size-4" checked={v[k]} onChange={e => setV({ ...v, [k]: e.target.checked })} />{label}</label>
+  const tog = (k: 'pw_upper' | 'pw_symbol' | 'pw_enforce', label: string) => <label className="flex items-center gap-2 text-[13.5px] cursor-pointer"><input type="checkbox" className="accent-[var(--primary)] size-4" checked={!!v[k]} onChange={e => setV({ ...v, [k]: e.target.checked })} />{label}</label>
   return <Modal open onClose={onClose} width={620} title={L('سياسة الحسابات', 'Account policy')}
-    footer={<><Btn onClick={() => { setV({ invite_hours: 72, pw_min: 8, pw_upper: false, pw_symbol: false, max_attempts: 5, lock_minutes: 5, email_domains: [], reset_mode: 'email' }); setDomains('') }}>{L('القيم الافتراضية', 'Defaults')}</Btn><span className="flex-1" />
+    footer={<><Btn onClick={() => { setV({ invite_hours: 72, pw_min: 8, pw_upper: false, pw_symbol: false, pw_enforce: true, max_attempts: 5, lock_minutes: 5, email_domains: [], reset_mode: 'email' }); setDomains('') }}>{L('القيم الافتراضية', 'Defaults')}</Btn><span className="flex-1" />
       <Btn onClick={onClose}>{L('إلغاء', 'Cancel')}</Btn><Btn kind="primary" disabled={save.isPending} onClick={() => save.mutate({ ...v, email_domains: domains.split(/[\s,،]+/).map(x => x.trim()).filter(Boolean) }, { onSuccess: () => { toast(L('حُفظت', 'Saved')); onClose() } })}>{L('حفظ', 'Save')}</Btn></>}>
     <div className="space-y-5">
       <section><h4 className="font-semibold text-[14px] mb-2">{L('كلمة المرور', 'Password')}</h4>
         <div className="grid sm:grid-cols-2 gap-3 items-end">{num('pw_min', L('أقل عدد أحرف', 'Minimum length'), 6, 64, L('من 6 إلى 64. الحرف والرقم مطلوبان دائماً.', '6–64. A letter and a number are always required.'))}
           <div className="space-y-2 pb-1">{tog('pw_upper', L('حرف لاتيني كبير وآخر صغير', 'Upper- and lowercase letters'))}{tog('pw_symbol', L('رمز واحد على الأقل', 'At least one symbol'))}</div></div>
-        <p className="text-[12px] text-ink-3 mt-2">{L('تنطبق عند اختيار كلمة مرور جديدة أو تغييرها؛ كلمات المرور الحالية تبقى صالحة.', 'Applies when a password is chosen or changed; current passwords keep working.')}</p></section>
+        <div className="mt-3">{tog('pw_enforce', L('إلزام من لا تحقق كلمة مروره الحالية هذه الشروط بتغييرها عند الدخول', 'Users whose current password breaks the policy must change it at sign-in'))}</div>
+        <p className="text-[12px] text-ink-3 mt-2">{L('تنطبق على كل كلمة مرور جديدة، وعلى الحالية عند الدخول إذا فُعّل الخيار أعلاه.', 'Applies to every new password, and to current ones at sign-in when the option above is on.')}</p></section>
       <section><h4 className="font-semibold text-[14px] mb-2">{L('محاولات الدخول', 'Sign-in attempts')}</h4>
         <div className="grid sm:grid-cols-2 gap-3">{num('max_attempts', L('المحاولات الخاطئة قبل القفل', 'Wrong attempts before lock'), 3, 20)}{num('lock_minutes', L('مدة القفل (دقيقة)', 'Lock duration (minutes)'), 1, 1440)}</div></section>
       <section><h4 className="font-semibold text-[14px] mb-2">{L('روابط الحساب', 'Account links')}</h4>

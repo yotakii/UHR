@@ -105,6 +105,7 @@ class RecruitmentNotesTest extends TestCase
         $this->putJson("/api/hr/candidates/{$c->id}/offer", $offer)->assertStatus(409)->assertJsonPath('code', 'interview_required');
         $this->putJson("/api/hr/candidates/{$c->id}/interview", ['ratings' => $this->ratings(), 'recommendation' => 'reserve'])->assertOk();
 
+        Tenant::run($c->company_id, fn () => Settings::put('rules', ['offer_approval' => false] + (Settings::get('rules') ?? [])));   // تجاوز الميزانية وحده؛ اعتماد كل عرض في ClientReportTest
         // فوق الميزانية: المبرر إلزامي، ثم ينتظر الموافقة ولا يصل للمتقدم
         $this->putJson("/api/hr/candidates/{$c->id}/offer", $offer)->assertStatus(422)->assertJsonValidationErrors('reason');
         $r = $this->putJson("/api/hr/candidates/{$c->id}/offer", $offer + ['budget_reason' => 'خبرة نادرة وعرض منافس'])->assertOk();
@@ -138,6 +139,7 @@ class RecruitmentNotesTest extends TestCase
         $this->putJson("/api/hr/candidates/{$c->id}/interview", ['ratings' => $this->ratings(), 'recommendation' => 'recommended'])->assertOk();
         $this->unlockSalaries(false);
         $job = $c->jobOpening;
+        Tenant::run($c->company_id, fn () => Settings::put('rules', ['offer_approval' => false] + (Settings::get('rules') ?? [])));
         $this->putJson("/api/hr/candidates/{$c->id}/offer", ['title' => 'x', 'contract' => 'open', 'currency' => $job->currency, 'basic' => (float) $job->salary_max * 2, 'housing' => 0, 'transport' => 0, 'fuel' => 0,
             'leave_days' => 14, 'start_date' => '2026-11-01', 'budget_reason' => 'مبرر طويل بما يكفي'])->assertOk();
         $ap = OfferApproval::firstOrFail();

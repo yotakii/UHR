@@ -18,6 +18,13 @@ class PasswordPolicy
             'max_attempts' => (int) ($c['max_attempts'] ?? $d['max_attempts']), 'lock_minutes' => (int) ($c['lock_minutes'] ?? $d['lock_minutes'])];
     }
 
+    /** كلمة مرور قائمة لا تحقق سياسة الشركة (حسابات قديمة أو تجريبية): يُطلب تغييرها عند الدخول (تقرير العميل 1.2) */
+    public static function weak(string $password, ?int $companyId): bool
+    {
+        if (! $companyId || ! Tenant::run($companyId, fn () => Settings::merged('accounts')['pw_enforce'] ?? true)) return false;
+        return \Illuminate\Support\Facades\Validator::make(['password' => $password], ['password' => [self::rule($companyId)]])->fails();
+    }
+
     public static function rule(?int $companyId = null): PasswordRule
     {
         $p = self::for($companyId);

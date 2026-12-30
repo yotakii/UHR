@@ -38,7 +38,7 @@ class Settings
             // ملاحظة الاختبار 55: الحد الأدنى لعمر المتقدم والموظف الجديد
             'min_age' => 18,
             // ميزانية العرض (ملاحظتا 56 و70): إجمالي العرض فوق الحد الأعلى لراتب الشاغر → approval موافقة المعتمِد قبل الإرسال | block منع | off بلا رقابة
-            'offer_budget' => 'approval',
+            'offer_approval' => true, 'offer_budget' => 'approval',
             // لا يُصدر عرض لمن تقييم مقابلته F-25 «غير موصى به» أو بلا تقييم
             'offer_needs_interview' => true,
             // الاستقطاب الداخلي (D-22، SRS §10.14): أدنى مدة خدمة بالأشهر، خارج فترة التجربة، وبلا إنذار أو جزاء خلال أشهر
@@ -93,7 +93,15 @@ class Settings
         // النقاط من الأداء (ملاحظة 61) — تُضاف لرصيد متجر المكافآت: إنجاز مهمة حسب أولويتها (late_factor عند التأخر)،
         // تحقيق مؤشر أداء فردي (kpi_met عند 100% وkpi_exceed عند exceed_pct فأكثر)، ونتيجة التقييم المعتمد حسب المستوى
         'points' => ['enabled' => true, 'task' => ['low' => 2, 'normal' => 5, 'high' => 10, 'urgent' => 15], 'late_factor' => 0.5,
-            'kpi_met' => 20, 'kpi_exceed' => 30, 'exceed_pct' => 110, 'review' => ['high' => 50, 'mid' => 25, 'low' => 0]],
+            'kpi_met' => 20, 'kpi_exceed' => 30, 'exceed_pct' => 110, 'review' => ['high' => 50, 'mid' => 25, 'low' => 0],
+            // سياسة المهام (تقرير الاختبار V.01): من يضيف مهمة لنفسه (managers | everyone | none)، هل تمنح مهمته نقاطاً، إلزام الموعد، ومعنى كل أولوية وسبب نقاطها
+            'self_tasks' => 'managers', 'self_points' => false, 'due_required' => true,
+            'about' => [
+                'low' => ['ar' => 'مهمة بسيطة أو روتينية، ولا يؤثر تأخرها في عمل الآخرين؛ لذلك نقاطها هي الأقل.', 'en' => 'A simple or routine task whose delay does not affect others, so it earns the fewest points.'],
+                'normal' => ['ar' => 'مهمة من العمل المعتاد لها موعد محدد وتحتاج إلى جهد عادي.', 'en' => 'Regular work with a set date and ordinary effort.'],
+                'high' => ['ar' => 'مهمة يتوقف عليها عمل زملاء أو عميل، وتحتاج إلى جهد أو خبرة أكبر.', 'en' => 'Colleagues or a client depend on it, and it needs more effort or experience.'],
+                'urgent' => ['ar' => 'مهمة طارئة تُقدَّم على غيرها لأن تأخرها يعطّل العمل أو يسبب خسارة؛ لذلك نقاطها هي الأعلى.', 'en' => 'An emergency that comes before other work because a delay stops work or causes a loss, so it earns the most points.'],
+            ]],
         'payroll_sheet' => ['currency' => '', 'pay_day' => 0, 'diff_alert_pct' => 10],
         'docs' => [
             'types' => [
@@ -111,7 +119,9 @@ class Settings
         // نسخ بيانات الشركة (zip): عدد النسخ المحفوظة، وهل تشمل الملفات المرفوعة
         'backup' => ['keep' => 5, 'include_files' => true],
         // الحسابات (11e): صلاحية رابط تفعيل الحساب أو تعيين كلمة المرور بالساعات
-        'accounts' => ['invite_hours' => 72, 'pw_min' => 8, 'pw_upper' => false, 'pw_symbol' => false, 'max_attempts' => 5, 'lock_minutes' => 5,
+        // تقرير العميل 1.3: طلب موظف بلا مدير مباشر ← رئيس إدارته (head)، أو يتخطى المستوى مباشرة (skip)
+        'workflow' => ['no_manager' => 'head'],
+        'accounts' => ['pw_enforce' => true, 'invite_hours' => 72, 'pw_min' => 8, 'pw_upper' => false, 'pw_symbol' => false, 'max_attempts' => 5, 'lock_minutes' => 5,
             // نطاقات البريد الرسمية لحسابات الموظفين (فارغ = أي بريد)، وطريقة «نسيت كلمة المرور»: email = رابط إلى بريد الحساب، hr = طلب إلى الموارد البشرية
             'email_domains' => [], 'reset_mode' => 'email'],
         // بنك أسئلة المقابلة الأولية والمهارات (ملاحظتا 30 و58): يُنسخ لكل شاغر ويُعدَّل فيه، ويمكن تبديل السؤال أثناء المقابلة
@@ -467,7 +477,9 @@ class Settings
         'sick_leave' => ['full' => 30, 'p80' => 30, 'p75' => 30],
         'probation_days' => 90,
         // الخروج (HR.01-03): الإخطار، مهلة قرار المدير العام، بدل الإشعار عند مخالفته (أشهر أجر)، إعانة الوفاة، مهلة الانفكاك من التأمينات
-        'exit' => ['notice_days' => 60, 'decision_days' => 30, 'notice_pay_months' => 2, 'death_grant_months' => 2, 'insurance_days' => 15],
+        'exit' => ['notice_days' => 60, 'decision_days' => 30, 'notice_pay_months' => 2, 'death_grant_months' => 2, 'insurance_days' => 15,
+            // مقابلة الخروج: قبل آخر يوم بكم يوم، وأقل عدد إجابات · فصل المهام: كل جهة يوقّعها دورها فقط · من يُعلَم بانتهاء الخدمة (all|department|none) · شهادة الخدمة بعد الإغلاق فقط
+            'interview_days_before' => 1, 'interview_min_answers' => 5, 'separate_signing' => true, 'inform_resignation' => 'all', 'inform_termination' => 'none', 'certificate_after_close' => true],
         'payslip' => ['basic' => 0.72, 'housing' => 0.14, 'transport' => 0.08, 'insurance' => 0.07, 'pay_day' => 28],
         'advance_max_ratio' => 0.5,
         'unlock_minutes' => 5,

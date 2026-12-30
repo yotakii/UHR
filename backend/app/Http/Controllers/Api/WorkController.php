@@ -25,7 +25,7 @@ use Illuminate\Http\Request;
  */
 class WorkController extends Controller
 {
-    private const TASK_WITH = ['employee', 'creator.employee', 'kpi'];
+    private const TASK_WITH = ['employee', 'creator.employee', 'kpi', 'siblings.employee'];
 
     public function __construct(private Tasks $tasks, private Kpis $kpis) {}
 
@@ -46,7 +46,7 @@ class WorkController extends Controller
             'open' => $q->whereIn('status', ['todo', 'in_progress', 'review']), 'all' => null, default => $q->where('status', $status),
         };
         if (! empty($f['employee'])) $q->where('employee_id', $f['employee']);
-        if ($s = trim((string) ($f['q'] ?? ''))) $q->where(fn ($w) => $w->where('title', 'ilike', "%{$s}%")->orWhere('description', 'ilike', "%{$s}%"));
+        if ($s = trim((string) ($f['q'] ?? ''))) $q->where(fn ($w) => $w->where('title', 'ilike', \App\Support\Like::of($s))->orWhere('description', 'ilike', \App\Support\Like::of($s)));
         $rows = $q->orderByRaw("case status when 'review' then 0 when 'in_progress' then 1 when 'todo' then 2 else 3 end")->orderByRaw('due_on is null')->orderBy('due_on')->latest('id')->limit(300)->get();
         $base = WorkTask::query();
         $counts = [
@@ -57,7 +57,7 @@ class WorkController extends Controller
         return response()->json(['data' => $rows->map(fn ($t) => Tasks::row($t, $u))->values(), 'counts' => $counts,
             'people' => $this->people($u), 'kpis' => Kpis::visible($u)->where('active', true)->orderBy('name_ar')->get(['id', 'name_ar', 'name_en'])->map(fn ($k) => ['id' => $k->id, 'ar' => $k->name_ar, 'en' => $k->name_en ?: $k->name_ar]),
             'points' => Points::config(), 'me' => $u->employee_id,
-            'can' => ['team' => $team, 'assign' => Perm::can($u, 'tasks', 'create'), 'self' => (bool) $u->employee_id, 'settings' => Perm::can($u, 'settings', 'edit')]]);
+            'can' => ['team' => $team, 'assign' => Perm::can($u, 'tasks', 'create'), 'self' => Tasks::canSelf($u), 'settings' => Perm::can($u, 'settings', 'edit')]]);
     }
 
     public function task(Request $request, int $id): JsonResponse
@@ -68,15 +68,16 @@ class WorkController extends Controller
 
     public function storeTask(Request $request): JsonResponse
     {
-        $t = $this->tasks->save(null, $request->all(), $request->user());
-        return response()->json(['data' => Tasks::row($t->load(self::TASK_WITH), $request->user())], 201);
+        $all = $this->tasks->assign($request->all(), $request->user());
+        return response()->json(['data' => Tasks::row($all[0]->load(self::TASK_WITH), $request->user()), 'count' => count($all)], 201);
     }
 
     public function updateTask(Request $request, int $id): JsonResponse
     {
         $t = $this->visibleTask($request, $id);
         if (! Tasks::canManage($request->user(), $t)) throw new ApiException(L::t('لا تملك تعديل هذه المهمة.', 'You cannot edit this task.'), 'forbidden', 403);
-        return response()->json(['data' => Tasks::row($this->tasks->save($t, $request->all(), $request->user())->load(self::TASK_WITH), $request->user())]);
+        $t = $request->boolean('apply_group') ? $this->tasks->updateGroup($t, $request->all(), $request->user()) : $this->tasks->save($t, $request->all(), $request->user());
+        return response()->json(['data' => Tasks::row($t->load(self::TASK_WITH), $request->user())]);
     }
 
     public function progress(Request $request, int $id): JsonResponse
@@ -156,10 +157,14 @@ class WorkController extends Controller
         $d = $request->validate(['enabled' => ['required', 'boolean'], 'task' => ['required', 'array'], 'task.low' => ['required', 'integer', 'between:0,1000'], 'task.normal' => ['required', 'integer', 'between:0,1000'],
             'task.high' => ['required', 'integer', 'between:0,1000'], 'task.urgent' => ['required', 'integer', 'between:0,1000'], 'late_factor' => ['required', 'numeric', 'between:0,1'],
             'kpi_met' => ['required', 'integer', 'between:0,1000'], 'kpi_exceed' => ['required', 'integer', 'between:0,1000'], 'exceed_pct' => ['required', 'integer', 'between:100,200'],
-            'review' => ['required', 'array'], 'review.high' => ['required', 'integer', 'between:0,5000'], 'review.mid' => ['required', 'integer', 'between:0,5000'], 'review.low' => ['required', 'integer', 'between:0,5000']]);
+            'review' => ['required', 'array'], 'review.high' => ['required', 'integer', 'between:0,5000'], 'review.mid' => ['required', 'integer', 'between:0,5000'], 'review.low' => ['required', 'integer', 'between:0,5000'],
+            'self_tasks' => ['sometimes', 'in:managers,everyone,none'], 'self_points' => ['sometimes', 'boolean'], 'due_required' => ['sometimes', 'boolean'],
+            'about' => ['sometimes', 'array'], 'about.*.ar' => ['required', 'string', 'min:5', 'max:300'], 'about.*.en' => ['nullable', 'string', 'max:300']]);
         $before = Points::config();
         $new = ['enabled' => (bool) $d['enabled'], 'task' => array_map('intval', array_intersect_key($d['task'], Settings::DEFAULTS['points']['task'])), 'late_factor' => (float) $d['late_factor'],
-            'kpi_met' => (int) $d['kpi_met'], 'kpi_exceed' => (int) $d['kpi_exceed'], 'exceed_pct' => (int) $d['exceed_pct'], 'review' => array_map('intval', array_intersect_key($d['review'], Settings::DEFAULTS['points']['review']))];
+            'kpi_met' => (int) $d['kpi_met'], 'kpi_exceed' => (int) $d['kpi_exceed'], 'exceed_pct' => (int) $d['exceed_pct'], 'review' => array_map('intval', array_intersect_key($d['review'], Settings::DEFAULTS['points']['review'])),
+            'self_tasks' => $d['self_tasks'] ?? $before['self_tasks'], 'self_points' => (bool) ($d['self_points'] ?? $before['self_points']), 'due_required' => (bool) ($d['due_required'] ?? $before['due_required']),
+            'about' => array_map(fn ($x) => ['ar' => trim($x['ar']), 'en' => trim((string) ($x['en'] ?? ''))], array_intersect_key($d['about'] ?? $before['about'], Settings::DEFAULTS['points']['about']))];
         Settings::put('points', $new);
         Audit::record('settings.points', null, $before, $new);
         return response()->json(['data' => Points::config()]);

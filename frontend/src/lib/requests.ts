@@ -6,7 +6,7 @@ import type { DayRow } from './employees'
 
 /** المسار الموحد للطلبات (SRS §10.1) + الإجازات HR.01-01-F-03 + التبرير (D-18) + التكليف بالإضافي F-04 */
 export type ReqStatus = 'pending_manager' | 'pending_hr' | 'pending_exec' | 'approved' | 'rejected' | 'cancelled'
-export interface Step { id: number; level: number; role: Bi; status: 'waiting' | 'pending' | 'approved' | 'rejected' | 'skipped' | 'cancelled'; by: Bi | null; owner: Bi | null; delegate_for: Bi | null; note: string | null; at: string | null; overdue: boolean }
+export interface Step { id: number; level: number; role: Bi; status: 'waiting' | 'pending' | 'approved' | 'rejected' | 'skipped' | 'cancelled'; by: Bi | null; owner: Bi | null; delegate_for: Bi | null; note: string | null; at: string | null; overdue: boolean; moved_from?: Bi | null; can_transfer?: boolean }
 export interface Person { id: number; code: string; name: Bi; title: Bi }
 export interface ReqRow {
   kind: 'leave' | 'justify' | 'overtime' | 'service' | 'penalty' | 'exit' | 'internal' | 'salary' | 'offer_budget' | 'contract_exception' | 'mission' | 'bonus' | 'engagement' | 'td_plan'; id: number; type: string; type_name: Bi; employee: Person | null; from: string; to: string; hours?: number | null; minutes?: number | null
@@ -19,7 +19,7 @@ export interface ReqRow {
   engagement?: { id: number; ref: string; external_id: number; weekly_hours: number; relation: Bi; score: number; high: boolean }
   scope?: 'all' | 'department'; department?: Bi | null; expires_at?: string | null; user?: { id: number; ar: string; en: string; email: string } | null
   candidate?: { id: number; ref: string; name: Bi; job: Bi | null } | null
-  budget?: { total: number | null; max: number | null; currency: 'USD' | 'SYP'; job_currency: 'USD' | 'SYP'; masked: boolean }
+  budget?: { over?: boolean;  total: number | null; max: number | null; currency: 'USD' | 'SYP'; job_currency: 'USD' | 'SYP'; masked: boolean }
   created_at: string; steps: Step[]; step_id: number | null; can_act: boolean; can_cancel: boolean
 }
 export interface LeaveType { key: string; ar: string; en: string; unit: 'day' | 'hour'; max_days: number | null; notice: boolean; doc: 'none' | 'optional' | 'required'; paid: number; balance: string | null }
@@ -74,3 +74,10 @@ export const useAssignOvertime = () => useMutation({
 
 export type LeaveTab = 'pending' | 'justify' | 'overtime' | 'services' | 'all'
 export const useHrLeaves = (tab: LeaveTab, q: string) => useQuery({ queryKey: ['hr', 'leaves', tab, q], queryFn: () => api<{ data: ReqRow[]; reject_min: number; counts: Record<'pending' | 'justify' | 'overtime' | 'services', number> }>(`/hr/leaves?tab=${tab}${q ? `&q=${encodeURIComponent(q)}` : ''}`), placeholderData: p => p })
+
+// تحويل خطوة اعتماد عالقة إلى حساب آخر (1.10 / 2.7)
+export const useTransferTargets = (stepId: number | null) => useQuery({ queryKey: ['hr', 'step-targets', stepId], enabled: !!stepId, queryFn: () => api<{ data: (Bi & { id: number; code: string | null })[]; reject_min: number }>(`/hr/approvals/steps/${stepId}/targets`) })
+export const useTransferStep = () => useMutation({
+  mutationFn: (v: { step: number; user_id: number; note: string }) => api(`/hr/approvals/steps/${v.step}/transfer`, { json: { user_id: v.user_id, note: v.note } }),
+  onSuccess: () => queryClient.invalidateQueries({ refetchType: 'active' }),
+})

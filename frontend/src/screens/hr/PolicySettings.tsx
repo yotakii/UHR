@@ -113,6 +113,17 @@ export function PolicySettings() {
         <div>
           {num(v.death_grant_months, x => set({ ...v, death_grant_months: x }), L('إعانة الوفاة (فوق أجر شهر الوفاة)', 'Death grant (plus the month’s pay)'), ed, L('شهر أجر', 'months'), 0.5)}
           {num(v.insurance_days, x => set({ ...v, insurance_days: x }), L('مهلة الانفكاك من التأمينات بعد آخر يوم', 'Insurance disengagement after the last day'), ed, L('يوم', 'days'))}
+        </div>
+        <div>
+          {num(v.interview_days_before, x => set({ ...v, interview_days_before: x }), L('مقابلة الخروج قبل آخر يوم بـ', 'Exit interview, days before the last day'), ed, L('يوم', 'days'))}
+          {num(v.interview_min_answers, x => set({ ...v, interview_min_answers: x }), L('أقل عدد إجابات في المقابلة', 'Minimum answers in the interview'), ed, L('سؤال', 'answers'))}
+          {([['separate_signing', L('كل جهة في F-07 يوقّعها صاحب دورها فقط (الموارد البشرية تنوب حيث لا يوجد صاحب دور)', 'Each F-07 section is signed only by its own role (HR stands in where nobody holds it)')], ['certificate_after_close', L('شهادة الخدمة تصدر بعد إغلاق الملف فقط', 'Service certificate only after the file is closed')]] as const).map(([k, t]) =>
+            <label key={k} className="flex items-start gap-2 py-2 text-[13.5px]"><input type="checkbox" className="mt-1" disabled={!ed} checked={!!v[k]} onChange={e => set({ ...v, [k]: e.target.checked })} />{t}</label>)}
+        </div>
+        <div>{([['inform_resignation', L('من يُعلَم بانتهاء الخدمة عند الاستقالة', 'Who is told when a resignation completes')], ['inform_termination', L('من يُعلَم عند إنهاء العقد (فصل، وفاة…)', 'Who is told when a termination completes')]] as const).map(([k, t]) =>
+          <label key={k} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13.5px]"><span>{t}</span><select className="field !w-auto" disabled={!ed} value={v[k]} onChange={e => set({ ...v, [k]: e.target.value })}>
+            <option value="all">{L('كل الموظفين', 'All staff')}</option><option value="department">{L('إدارته فقط', 'The department')}</option><option value="none">{L('لا أحد', 'Nobody')}</option></select></label>)}
+          <p className="text-[12px] text-ink-3">{L('لا يُذكر سبب الخروج في الإشعار مطلقاً.', 'The reason is never mentioned in the notice.')}</p>
         </div></div>} />
     <h2 className="font-display font-bold text-[17px] pt-2">{L('المخالفات والجزاءات', 'Violations & penalties')}</h2>
     <PolicyCard k="discipline" title={L('قواعد المخالفات', 'Discipline rules')} data={data} editable={ed}

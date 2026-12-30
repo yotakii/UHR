@@ -89,7 +89,7 @@ class MailLogController extends Controller
     {
         $q = trim((string) $request->query('q', '')); $status = $request->query('status');
         return MailLog::query()->when(in_array($status, ['sending', 'sent', 'failed'], true), fn ($w) => $w->where('status', $status))
-            ->when($q !== '', fn ($w) => $w->where(fn ($w) => $w->where('to', 'ilike', "%$q%")->orWhere('subject', 'ilike', "%$q%")))
+            ->when($q !== '', fn ($w) => $w->where(fn ($w) => $w->where('to', 'ilike', \App\Support\Like::of($q))->orWhere('subject', 'ilike', \App\Support\Like::of($q))))
             ->when($request->query('company'), fn ($w, $c) => $w->where('company_id', (int) $c))
             ->orderByDesc('id');
     }

@@ -31,10 +31,14 @@ class Workflow
     public const LEVEL = ['manager' => ['المدير المباشر', 'Direct manager'], 'hr_director' => ['الموارد البشرية', 'Human Resources'],
         'executive' => ['المدير التنفيذي', 'Executive Director'], 'ceo' => ['الرئيس التنفيذي', 'CEO']];
 
+    /** اعتماد عرض العمل قبل إرساله للمتقدم (تقرير العميل 1.12) — تصدره الموارد البشرية ثم المالية ثم المدير العام */
+    public const OFFER_CHAIN = [['role_key' => 'finance', 'role_ar' => 'الإدارة المالية', 'role_en' => 'Finance', 'user_id' => null], ['role_key' => 'ceo', 'role_ar' => 'المدير العام', 'role_en' => 'General manager', 'user_id' => null]];
+
     /** مستويات سلسلة (من approval_chains، وإلا الافتراضي: المدير ← الموارد البشرية) */
     public static function chain(string $type): array
     {
         $levels = ApprovalChain::where('type', $type)->value('levels');
+        if (! $levels && $type === 'offer') return self::OFFER_CHAIN;
         return $levels ?: (in_array($type, ['penalty', 'offer_budget', 'salary_access', 'contract_exception'], true) ? [self::level('ceo')] : (in_array($type, ['overtime', 'service', 'advance'], true) ? [self::level('hr_director')] : [self::level('manager'), self::level('hr_director')]));
     }
 
@@ -97,7 +101,95 @@ class Workflow
         if ($s->deputy_id && $s->deputy_id === $u->id) return true;   // نائب المستوى (M16)
         if ($s->user_id) return $s->user_id === $u->id;
         $u->loadMissing('roles');
-        return in_array($s->role_key, self::HR_ROLES, true) ? $u->hasRole(...self::HR_ROLES) : $u->hasRole($s->role_key);
+        return self::byHr($s) ? $u->hasRole(...self::HR_ROLES) : $u->hasRole($s->role_key);
+    }
+
+    /** مستوى يقرره أي مسؤول موارد بشرية: مستوى HR، أو مستوى مدير لم يعد له صاحب */
+    private static function byHr(RequestStep $s): bool { return $s->role_key === 'manager' || in_array($s->role_key, self::HR_ROLES, true); }
+
+    /**
+     * صاحب مستوى «المدير المباشر»: المدير المباشر إن كان له حساب فعّال، وإلا رئيس الإدارة (إعداد workflow.no_manager = head) — null = لا أحد.
+     */
+    public static function managerOf(?Employee $e): ?Employee
+    {
+        if (! $e) return null;
+        $has = fn (?int $id) => $id && $id !== $e->id ? Employee::current()->whereKey($id)->whereHas('user', fn ($q) => $q->where('active', true))->first() : null;
+        if ($m = $has($e->manager_id)) return $m;
+        if ((Settings::merged('workflow')['no_manager'] ?? 'head') !== 'head') return null;
+        return $has($e->department_id ? \App\Models\Department::whereKey($e->department_id)->value('head_id') : null);
+    }
+
+    /**
+     * تغيّر المدير أو الإدارة (1.10): الطلبات بانتظار المدير السابق تنتقل للمدير الجديد مع إشعار الاثنين. لا يلمس خطوة حُوّلت يدوياً.
+     */
+    public function rerouteFor(Employee $e): int
+    {
+        $n = 0;
+        $rows = RequestStep::with('subject')->where('role_key', 'manager')->where('status', 'pending')->whereNull('transferred_by')->get()
+            ->filter(fn (RequestStep $s) => $s->subject && $s->subject->employee_id === $e->id);
+        foreach ($rows as $s) DB::transaction(function () use ($s, $e, &$n) {
+            $old = $s->delegate_for ?? $s->user_id;
+            $to = $this->resolve($s, $e, $s->subject);
+            if ($to !== false && ($to['delegate_for'] ?? $to['user_id']) === $old) return;
+            $txt = [$this->label($s->subject, 'ar'), $this->label($s->subject, 'en')];
+            $waiting = RequestStep::where('subject_type', $s->subject_type)->where('subject_id', $s->subject_id)->where('status', 'waiting')->exists();
+            if ($to === false && $waiting) {
+                $s->update(['status' => 'skipped', 'decided_at' => now(), 'note' => 'no manager']);
+                $this->advance($s->subject, $e);
+            } else {
+                if ($to === false && ! $old) return;   // بلا صاحب من قبل: عند الموارد البشرية أصلاً
+                $s->update(($to ?: ['user_id' => null]) + ['delegate_for' => null, 'transferred_from' => $old, 'activated_at' => now(), 'reminded_at' => null]);
+                foreach ($this->actors($s->refresh(), $s->subject) as $uid) Notify::user($uid, "{$txt[0]} من {$e->name} انتقل إليك بعد تغيير تبعيته — بانتظار اعتمادك", "{$txt[1]} from {$e->name_en} moved to you after a reporting change — awaiting your approval", 'approvals');
+            }
+            Notify::user($old, "{$txt[0]} من {$e->name} لم يعد بانتظارك — تغيّرت تبعية الموظف", "{$txt[1]} from {$e->name_en} no longer awaits you — the employee's reporting changed", null);
+            $e->log("تحويل اعتماد {$txt[0]} بعد تغيير المدير المباشر", "{$txt[1]} approval moved after the direct manager changed", 'info');
+            Audit::record('request.rerouted', $s->subject, ['user_id' => $old], ['user_id' => $s->user_id, 'status' => $s->status]);
+            $n++;
+        });
+        return $n;
+    }
+
+    /** طلبات علقت عند مدير سابق قبل هذه الميزة، أو عند حساب أُوقف — تُصحَّح مع التذكير كل ساعة */
+    public function rerouteStale(): int
+    {
+        $ids = RequestStep::with('subject')->where('role_key', 'manager')->where('status', 'pending')->whereNull('transferred_by')->get()->map(fn ($s) => $s->subject?->employee_id)->filter()->unique();
+        return (int) Employee::whereIn('id', $ids)->get()->sum(fn ($e) => $this->rerouteFor($e));
+    }
+
+    /** من يحوّل خطوة عالقة: مستوى المدير ← الموارد البشرية (نطاق الكل)؛ المستويات الأخرى ← من يعدّل الإعدادات */
+    public static function canTransfer(?User $u, RequestStep $s): bool
+    {
+        if (! $u || $s->status !== 'pending' || $u->company_id !== $s->company_id || $u->portal() !== 'hr') return false;
+        if ($s->role_key === 'manager' && \App\Support\Perm::can($u, 'employees', 'edit') && \App\Support\Perm::scope($u, 'employees') === 'all') return true;
+        return \App\Support\Perm::can($u, 'settings', 'edit');
+    }
+
+    /** من يصلح لاستلام الخطوة: حساب فعّال غير صاحب الطلب ومقدّمه ومن يحوّل؛ ولغير مستوى المدير يجب أن يحمل دور المستوى */
+    public static function transferTargets(RequestStep $s, User $by): Collection
+    {
+        $x = $s->subject;
+        $q = User::with('employee')->where('company_id', $s->company_id)->where('active', true)->whereNotIn('id', array_filter([$by->id, $s->user_id, $x->requested_by]))
+            ->whereHas('employee', fn ($e) => $e->whereNotIn('status', ['terminated', 'resigning'])->when($x->employee_id, fn ($w) => $w->where('id', '!=', $x->employee_id)));
+        if ($s->role_key !== 'manager') $q->whereHas('roles', fn ($r) => $r->whereIn('key', self::byHr($s) ? self::HR_ROLES : [$s->role_key]));
+        return $q->get();
+    }
+
+    public function transfer(RequestStep $s, User $to, User $by, string $note): RequestStep
+    {
+        if (! self::canTransfer($by, $s)) throw new ApiException(L::t('لا يمكنك تحويل هذا الاعتماد.', 'You cannot transfer this approval.'), 'forbidden', 403);
+        $min = (int) Settings::policy('leave_rules')['reject_min'];
+        if (mb_strlen(trim($note)) < $min) throw ApiException::field('note', L::t("اكتب سبب التحويل ({$min} أحرف على الأقل).", "Write the reason for the transfer (at least {$min} characters)."), 'reason_required');
+        if (! self::transferTargets($s, $by)->contains('id', $to->id)) throw ApiException::field('user_id', L::t('لا يمكن تحويل الاعتماد لهذا الحساب.', 'This account cannot receive the approval.'), 'invalid');
+        return DB::transaction(function () use ($s, $to, $by, $note) {
+            $old = $s->user_id; $x = $s->subject; $e = Employee::find($x->employee_id);
+            $s->update(['user_id' => $to->id, 'delegate_for' => null, 'transferred_from' => $old, 'transferred_by' => $by->id, 'transfer_note' => trim($note), 'activated_at' => now(), 'reminded_at' => null]);
+            $txt = [$this->label($x, 'ar'), $this->label($x, 'en')]; $who = [$e ? " من {$e->name}" : '', $e ? " from {$e->name_en}" : ''];
+            Notify::user($to->id, "حُوّل إليك {$txt[0]}{$who[0]} لاعتماده ({$by->displayName('ar')}): ".trim($note), "{$txt[1]}{$who[1]} was transferred to you ({$by->displayName('en')}): ".trim($note), 'approvals');
+            Notify::user($old, "حُوّل {$txt[0]}{$who[0]} من صندوقك إلى {$to->displayName('ar')}", "{$txt[1]}{$who[1]} moved from your inbox to {$to->displayName('en')}", null);
+            $e?->log("تحويل اعتماد {$txt[0]} إلى {$to->displayName('ar')} ({$by->displayName('ar')}): ".trim($note), "{$txt[1]} approval transferred to {$to->displayName('en')} ({$by->displayName('en')}): ".trim($note), 'info');
+            Audit::record('request.transferred', $x, ['user_id' => $old], ['user_id' => $to->id, 'level' => $s->level, 'note' => trim($note)]);
+            return $s->refresh();
+        });
     }
 
     /**
@@ -156,6 +248,7 @@ class Workflow
     {
         $h = (int) Settings::policy('leave_rules')['reminder_hours'];
         $n = 0;
+        $this->rerouteStale();
         RequestStep::with('subject')->where('status', 'pending')->where('activated_at', '<=', now()->subHours($h))
             ->where(fn ($q) => $q->whereNull('reminded_at')->orWhere('reminded_at', '<=', now()->subHours($h)))->get()
             ->each(function (RequestStep $s) use (&$n, $h) {
@@ -179,7 +272,8 @@ class Workflow
             $s->update(['status' => 'pending', 'activated_at' => now()] + ($owner ?? []));
             $subject->update(['status' => self::statusFor($s->role_key)]);
             $txt = [$this->label($subject, 'ar'), $this->label($subject, 'en')];
-            foreach ($this->actors($s->refresh(), $subject) as $uid) Notify::user($uid, "{$txt[0]} من {$e?->name} بانتظار اعتمادك ({$s->role_ar})", "{$txt[1]} from {$e?->name_en} awaits your approval ({$s->role_en})", 'approvals');
+            $who = [$e ? " من {$e->name}" : '', $e ? " from {$e->name_en}" : ''];
+            foreach ($this->actors($s->refresh(), $subject) as $uid) Notify::user($uid, "{$txt[0]}{$who[0]} بانتظار اعتمادك ({$s->role_ar})", "{$txt[1]}{$who[1]} awaits your approval ({$s->role_en})", 'approvals');
             if ($s->level > self::firstLevel($subject)) Notify::user($this->userOf($subject), "{$txt[0]}: اعتُمد المستوى السابق — بانتظار {$s->role_ar}", "{$txt[1]}: previous level approved — awaiting {$s->role_en}", 'requests');
             return;
         }
@@ -193,7 +287,7 @@ class Workflow
     {
         $uid = $s->user_id;
         if ($s->role_key === 'manager') {
-            $mgr = $e?->manager_id ? Employee::find($e->manager_id) : null;
+            $mgr = self::managerOf($e);
             $uid = $mgr ? User::where('employee_id', $mgr->id)->value('id') : null;
             if (! $uid || $uid === $subject->requested_by) return false;
         }
@@ -217,7 +311,7 @@ class Workflow
     {
         $deputy = $s->deputy_id && $s->deputy_id !== $subject->requested_by ? [$s->deputy_id] : [];
         if ($s->user_id) return array_values(array_unique([$s->user_id, ...$deputy]));
-        $roles = in_array($s->role_key, self::HR_ROLES, true) ? self::HR_ROLES : [$s->role_key];
+        $roles = self::byHr($s) ? self::HR_ROLES : [$s->role_key];
         return User::whereHas('roles', fn ($q) => $q->whereIn('key', $roles))->where('company_id', $s->company_id)->where('active', true)
             ->where(fn ($q) => $q->whereNull('employee_id')->orWhere('employee_id', '!=', $subject->employee_id))->pluck('id')->merge($deputy)->unique()->values()->all();
     }
@@ -246,14 +340,22 @@ class Workflow
     /** خطوات طلب للعرض */
     public static function steps(Model $subject): array
     {
-        $rows = $subject->relationLoaded('steps') ? $subject->steps : RequestStep::with(['actor.employee', 'user.employee', 'delegator.employee'])->where('subject_type', $subject->getMorphClass())->where('subject_id', $subject->getKey())->orderBy('level')->get();
-        $rows->loadMissing(['actor.employee', 'user.employee', 'delegator.employee']);
+        $rows = $subject->relationLoaded('steps') ? $subject->steps : RequestStep::with(['actor.employee', 'user.employee', 'delegator.employee', 'transferor.employee'])->where('subject_type', $subject->getMorphClass())->where('subject_id', $subject->getKey())->orderBy('level')->get();
+        $rows->loadMissing(['actor.employee', 'user.employee', 'delegator.employee', 'transferor.employee']);
+        $viewer = auth()->user();
         return $rows->map(fn (RequestStep $s) => ['id' => $s->id, 'level' => $s->level, 'role' => ['ar' => $s->role_ar, 'en' => $s->role_en], 'status' => $s->status,
             'by' => $s->actor ? ['ar' => $s->actor->displayName('ar'), 'en' => $s->actor->displayName('en')] : null,
             'owner' => $s->user ? ['ar' => $s->user->displayName('ar'), 'en' => $s->user->displayName('en')] : null,
             'delegate_for' => $s->delegator ? ['ar' => $s->delegator->displayName('ar'), 'en' => $s->delegator->displayName('en')] : null,
+            'moved_from' => $s->transferor ? ['ar' => $s->transferor->displayName('ar'), 'en' => $s->transferor->displayName('en')] : null, 'can_transfer' => $viewer instanceof User && self::canTransfer($viewer, $s),
             'note' => $s->note === 'no manager' ? null : $s->note, 'at' => ($s->decided_at ?? $s->activated_at)?->toIso8601String(),
-            'overdue' => $s->status === 'pending' && $s->activated_at && $s->activated_at->lte(now()->subHours((int) Settings::policy('leave_rules')['reminder_hours']))])->all();
+            'overdue' => self::overdue($s)])->all();
+    }
+
+    /** خطوة تنتظر أطول من مهلة التذكير */
+    public static function overdue(?RequestStep $s): bool
+    {
+        return $s && $s->status === 'pending' && $s->activated_at && $s->activated_at->lte(now()->subHours((int) Settings::policy('leave_rules')['reminder_hours']));
     }
 
     /** طلبات قديمة بمسار jsonb (بيانات الديمو) ← خطوات */

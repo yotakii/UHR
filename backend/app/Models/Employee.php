@@ -22,6 +22,14 @@ class Employee extends Model
         ];
     }
 
+    /** تغيّر المدير أو الإدارة ← الطلبات المعلّقة عند المدير السابق تنتقل للجديد (تقرير العميل 1.10) */
+    protected static function booted(): void
+    {
+        static::updated(function (Employee $e) {
+            if ($e->wasChanged(['manager_id', 'department_id'])) app(\App\Services\Workflow\Workflow::class)->rerouteFor($e);
+        });
+    }
+
     public function department(): BelongsTo { return $this->belongsTo(Department::class); }
     public function location(): BelongsTo { return $this->belongsTo(Location::class); }
     // رموز الدليل (الدفعة 18): الدرجة، المسمى، فئة العامل، نوع العقد، مركز الكلفة

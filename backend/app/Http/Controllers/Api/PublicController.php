@@ -63,7 +63,7 @@ class PublicController extends Controller
         }
         if ($f['salary'] ?? null) $q->where('currency', $f['currency'] ?? 'USD')->where('salary_max', '>=', $f['salary']);
         if ($term = trim((string) ($f['q'] ?? ''))) {
-            $like = '%'.mb_strtolower($term).'%';
+            $like = \App\Support\Like::of(mb_strtolower($term));
             $q->where(fn ($w) => $w->whereRaw('lower(title_ar) like ?', [$like])->orWhereRaw('lower(title_en) like ?', [$like])
                 ->orWhereRaw('lower(summary_ar) like ?', [$like])->orWhereRaw('lower(summary_en) like ?', [$like])
                 ->orWhereHas('company', fn ($c) => $c->whereRaw('lower(name_ar) like ?', [$like])->orWhereRaw('lower(name_en) like ?', [$like])));

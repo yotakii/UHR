@@ -30,7 +30,7 @@ class UserController extends Controller
     {
         $q = trim((string) $request->query('q', '')); $role = $request->query('role'); $status = $request->query('status');
         $rows = User::with(['employee.department', 'roles', 'mfa'])->withCount('passkeys')->where('company_id', Tenant::id())
-            ->when($q !== '', fn ($w) => $w->where(fn ($w) => $w->where('email', 'ilike', "%$q%")->orWhere('name', 'ilike', "%$q%")->orWhereHas('employee', fn ($e) => $e->where('name', 'ilike', "%$q%")->orWhere('name_en', 'ilike', "%$q%")->orWhere('code', 'ilike', "%$q%"))))
+            ->when($q !== '', fn ($w) => $w->where(fn ($w) => $w->where('email', 'ilike', \App\Support\Like::of($q))->orWhere('name', 'ilike', \App\Support\Like::of($q))->orWhereHas('employee', fn ($e) => $e->where('name', 'ilike', \App\Support\Like::of($q))->orWhere('name_en', 'ilike', \App\Support\Like::of($q))->orWhere('code', 'ilike', \App\Support\Like::of($q)))))
             ->when($role, fn ($w) => $w->whereHas('roles', fn ($r) => $r->where('key', $role)))
             ->when($status === 'active', fn ($w) => $w->where('active', true))->when($status === 'inactive', fn ($w) => $w->where('active', false))
             ->when($status === 'locked', fn ($w) => $w->where('locked_until', '>', now()))
@@ -46,7 +46,7 @@ class UserController extends Controller
     /** صلاحية روابط التفعيل وتعيين كلمة المرور (ساعات) */
     public function saveSettings(Request $request): JsonResponse
     {
-        $d = $request->validate(['invite_hours' => ['required', 'integer', 'between:1,720'], 'pw_min' => ['sometimes', 'integer', 'between:6,64'], 'pw_upper' => ['sometimes', 'boolean'], 'pw_symbol' => ['sometimes', 'boolean'],
+        $d = $request->validate(['invite_hours' => ['required', 'integer', 'between:1,720'], 'pw_min' => ['sometimes', 'integer', 'between:6,64'], 'pw_upper' => ['sometimes', 'boolean'], 'pw_symbol' => ['sometimes', 'boolean'], 'pw_enforce' => ['sometimes', 'boolean'],
             'max_attempts' => ['sometimes', 'integer', 'between:3,20'], 'lock_minutes' => ['sometimes', 'integer', 'between:1,1440'],
             'email_domains' => ['sometimes', 'array', 'max:10'], 'email_domains.*' => ['string', 'max:100', 'regex:/^@?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i'],
             'reset_mode' => ['sometimes', Rule::in(['email', 'hr'])]], ['email_domains.*.regex' => L::t('اكتب النطاق مثل company.com', 'Write the domain like company.com')],
@@ -54,7 +54,7 @@ class UserController extends Controller
         $before = Settings::merged('accounts');
         $new = $before;
         foreach (['invite_hours', 'pw_min', 'max_attempts', 'lock_minutes'] as $k) if (array_key_exists($k, $d)) $new[$k] = (int) $d[$k];
-        foreach (['pw_upper', 'pw_symbol'] as $k) if (array_key_exists($k, $d)) $new[$k] = (bool) $d[$k];
+        foreach (['pw_upper', 'pw_symbol', 'pw_enforce'] as $k) if (array_key_exists($k, $d)) $new[$k] = (bool) $d[$k];
         if (array_key_exists('email_domains', $d)) $new['email_domains'] = array_values(array_unique(array_filter(array_map(fn ($x) => strtolower(ltrim(trim($x), '@')), $d['email_domains']))));
         if (array_key_exists('reset_mode', $d)) $new['reset_mode'] = $d['reset_mode'];
         Settings::put('accounts', array_intersect_key($new, Settings::DEFAULTS['accounts']));

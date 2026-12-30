@@ -535,7 +535,7 @@ class Space
     {
         $q = trim($q);
         return User::with('employee')->where('company_id', Tenant::id())->where('active', true)
-            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('name', 'ilike', "%$q%")->orWhere('email', 'ilike', "%$q%")->orWhereHas('employee', fn ($e) => $e->where('name', 'ilike', "%$q%")->orWhere('name_en', 'ilike', "%$q%"))))
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('name', 'ilike', \App\Support\Like::of($q))->orWhere('email', 'ilike', \App\Support\Like::of($q))->orWhereHas('employee', fn ($e) => $e->where('name', 'ilike', \App\Support\Like::of($q))->orWhere('name_en', 'ilike', \App\Support\Like::of($q)))))
             ->orderBy('id')->limit(8)->get()->map(fn ($x) => $this->person($x))->all();
     }
 }

@@ -40,7 +40,7 @@ export interface CandFile extends Omit<CandCard, 'offer' | 'appointment' | 'job'
   match_parts: MatchPart[]
   interview: { ratings: Record<string, number>; notes: string | null; recommendation: 'recommended' | 'reserve' | 'rejected'; interviewer: string; date: string; pct: number; answers: InterviewAnswers | null } | null
   interview_plan: { questions: Bi[]; skills: Bi[]; from_job: boolean; bank: Bi[] }
-  offer: HrOffer | null; appointment: HrAppointment | null; logs: LogRow[]
+  offer: HrOffer | null; appointment: HrAppointment | null; logs: LogRow[]; offer_approval: { over: boolean; status: string; steps: import('./requests').Step[] } | null
   keep_cv: boolean; cv_status: 'active' | 'archived' | 'erased'; test_detail: import('./tests').CandTestDetail
   review_detail: (CvReviewCard & { summary: string | null; strengths: string[]; gaps: string[]; reviewed_at: string | null }) | null
   review_available: boolean
@@ -51,7 +51,7 @@ export const FIT: Record<CvFit, [string, string, 'brand' | 'info' | 'brass' | 'n
   strong: ['ملاءمة عالية', 'Strong fit', 'brand'], good: ['ملاءمة جيدة', 'Good fit', 'info'], partial: ['ملاءمة جزئية', 'Partial fit', 'brass'], weak: ['ملاءمة ضعيفة', 'Weak fit', 'neutral'],
 }
 export type OfferInput = Pick<HrOffer, 'title' | 'contract' | 'currency' | 'basic' | 'housing' | 'transport' | 'fuel' | 'leave_days' | 'start_date'>
-export interface Rules { match_threshold: number; review_min: number; reject_max: number; auto_reject: boolean; auto_screen: boolean; sla_alerts: boolean; whatsapp_nudge: boolean; referral_stages: number[]; hard_to_fill_x: number; cv_retention_months: number; probation_at: number; min_age?: number; offer_budget?: 'approval' | 'block' | 'off'; offer_needs_interview?: boolean; internal_min_months: number; internal_no_probation: boolean; internal_clean_months: number }
+export interface Rules { match_threshold: number; review_min: number; reject_max: number; auto_reject: boolean; auto_screen: boolean; sla_alerts: boolean; whatsapp_nudge: boolean; referral_stages: number[]; hard_to_fill_x: number; cv_retention_months: number; probation_at: number; min_age?: number; offer_approval?: boolean; offer_budget?: 'approval' | 'block' | 'off'; offer_needs_interview?: boolean; internal_min_months: number; internal_no_probation: boolean; internal_clean_months: number }
 /** معايرة المطابقة — كل القيم نسب مئوية (عدا السنوات ومعامل الخصم) */
 export interface MatchConfig {
   weights: Record<'exp' | 'deg' | 'sal' | 'eng' | 'file', number>

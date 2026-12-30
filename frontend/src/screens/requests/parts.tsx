@@ -1,25 +1,49 @@
 import { useState } from 'react'
-import { Check, Clock, FileText, X } from 'lucide-react'
+import { ArrowLeftRight, Check, Clock, FileText, X } from 'lucide-react'
 import { useL, useLang, bi, fmtDate, money } from '../../lib/store'
 import { fileUrl } from '../../lib/console'
 import { minsLabel } from '../../lib/employees'
-import { useDecide, type ReqRow, type Step } from '../../lib/requests'
-import { Btn, toast } from '../../ui/kit'
+import { ApiError } from '../../lib/api'
+import { useDecide, useTransferStep, useTransferTargets, type ReqRow, type Step } from '../../lib/requests'
+import { Btn, Field, Modal, toast } from '../../ui/kit'
 import { DecisionDialog } from '../../ui/decision'
 export { LeaveStatus } from '../hr/employees/EmployeeFile'
 
 /** مسار الاعتماد (chain في الديمو): كل مستوى بدوره ومن اعتمد، والنائب، والمتأخر */
 export function StepsPath({ steps }: { steps: Step[] }) {
   const L = useL(); const lang = useLang()
-  return <ol className="text-[12px] space-y-0.5">{steps.filter(s => s.status !== 'skipped').map(s => {
+  const [move, setMove] = useState<Step | null>(null)
+  return <><ol className="text-[12px] space-y-0.5">{steps.filter(s => s.status !== 'skipped').map(s => {
     const cls = s.status === 'approved' ? 'text-brand' : s.status === 'rejected' ? 'text-danger' : s.status === 'pending' ? 'text-ink font-semibold' : 'text-ink-3'
     return <li key={s.id} className={`flex items-start gap-1 ${cls}`}>
       <span className="mt-0.5 shrink-0">{s.status === 'approved' ? <Check size={12} /> : s.status === 'rejected' ? <X size={12} /> : s.status === 'pending' ? <Clock size={12} /> : <span className="inline-block size-3" />}</span>
       <span>{bi(s.role, lang)}{s.by ? ` — ${bi(s.by, lang)}` : s.owner && s.status === 'pending' ? ` — ${bi(s.owner, lang)}` : ''}
         {s.delegate_for && <span className="text-ink-3"> ({L('نائباً عن', 'deputy for')} {bi(s.delegate_for, lang)})</span>}
+        {s.moved_from && <span className="text-ink-3 font-normal"> ({L('محوّل من', 'moved from')} {bi(s.moved_from, lang)})</span>}
         {s.overdue && <span className="ms-1 text-danger">· {L('متأخر', 'overdue')}</span>}
-        {s.note && <span className="block text-ink-3 font-normal">«{s.note}»</span>}</span></li>
+        {s.note && <span className="block text-ink-3 font-normal">«{s.note}»</span>}
+        {s.can_transfer && <button type="button" className="flex items-center gap-1 text-brand font-semibold mt-0.5" data-noprint onClick={() => setMove(s)}><ArrowLeftRight size={11} />{L('تحويل لمعتمِد آخر', 'Transfer to another approver')}</button>}</span></li>
   })}</ol>
+    {move && <TransferModal s={move} onClose={() => setMove(null)} />}</>
+}
+
+/** تحويل خطوة عالقة: معتمِد آخر + سبب إلزامي، ويصل إشعار للاثنين */
+function TransferModal({ s, onClose }: { s: Step; onClose: () => void }) {
+  const L = useL(); const lang = useLang()
+  const q = useTransferTargets(s.id); const move = useTransferStep()
+  const [to, setTo] = useState(0); const [note, setNote] = useState('')
+  const min = q.data?.reject_min ?? 10; const left = min - note.trim().length
+  const err = move.error instanceof ApiError ? move.error : null
+  return <Modal open onClose={onClose} width={480} title={L('تحويل الاعتماد', 'Transfer the approval')} footer={<><Btn onClick={onClose}>{L('إلغاء', 'Cancel')}</Btn>
+    <Btn kind="primary" disabled={!to || left > 0 || move.isPending} onClick={() => move.mutate({ step: s.id, user_id: to, note }, { onSuccess: () => { toast(L('حُوّل الاعتماد', 'Approval transferred')); onClose() } })}>{L('تحويل', 'Transfer')}</Btn></>}>
+    <div className="space-y-3">
+      <p className="text-[13px] text-ink-2">{L('المستوى', 'Level')}: <b>{bi(s.role, lang)}</b>{s.owner ? <> — {L('عند', 'with')} <b>{bi(s.owner, lang)}</b></> : null}. {L('ينتقل القرار إلى من تختاره، ويبقى التحويل وسببه في السجل.', 'The decision moves to the person you choose; the transfer and its reason stay in the log.')}</p>
+      <Field label={L('المعتمِد الجديد', 'New approver')} req error={err?.field('user_id')} hint={q.data && !q.data.data.length ? L('لا يوجد حساب آخر يحمل دور هذا المستوى — عيّنه من «المستخدمون والأدوار».', 'No other account holds this level’s role — assign it in “Users & roles”.') : undefined}>
+        <select className="field" value={to || ''} onChange={e => setTo(Number(e.target.value))}><option value="">—</option>{q.data?.data.map(u => <option key={u.id} value={u.id}>{bi(u, lang)}{u.code ? ` — ${u.code}` : ''}</option>)}</select></Field>
+      <Field label={L('سبب التحويل', 'Reason')} req error={err?.field('note')} hint={left > 0 ? L(`بقي ${left} أحرف على الأقل`, `${left} more characters needed`) : undefined}><textarea className="field" rows={2} maxLength={500} value={note} onChange={e => setNote(e.target.value)} /></Field>
+      {err && !Object.keys(err.errors).length && <p role="alert" className="text-[13px] text-danger">{err.message}</p>}
+    </div>
+  </Modal>
 }
 
 /** الفترة/المدة كما في الديمو: ساعات، يوم التبرير ودقائقه، أو من — إلى */

@@ -26,12 +26,15 @@ class MyExitController extends Controller
         $e = $this->me($request);
         $u = $request->user();
         $mine = Resignation::with(ExitCase::WITH)->where('employee_id', $e->id)->where('kind', 'resignation')->latest('id')->first();
+        // إنهاء عقد (1.9): الموظف يوقّع تسليم مهامه من حسابه — بلا نص الطلب وأسبابه
+        $leaving = Resignation::with(ExitCase::WITH)->where('employee_id', $e->id)->where('kind', 'termination')->where('status', 'clearance')->latest('id')->first();
         // طلبات الخروج التي سُمّيت فيها مستلماً للمهام ولم توقّع بعد
         $receiving = Resignation::with(ExitCase::WITH)->where('status', 'clearance')->whereRaw("(handover->>'receiver_id')::int = ?", [$e->id])->get()
-            ->filter(fn ($r) => ! empty($r->handover['employee']))->values();
+            ->values();
         // المدير: طلبات خروج فريقه (توصيته من صندوق الاعتماد، وتوقيع جهته في F-05 وF-07 من هنا)
-        $team = Resignation::with(ExitCase::WITH)->whereIn('status', Resignation::OPEN)->whereIn('employee_id', Employee::where('manager_id', $e->id)->select('id'))->latest('id')->get();
-        return response()->json(['data' => $mine ? ExitCase::full($mine, $u) : null, 'receiving' => $receiving->map(fn ($r) => ExitCase::full($r, $u))->values(),
+        $team = Resignation::with(ExitCase::WITH)->whereIn('status', Resignation::OPEN)->latest('id')->get()
+            ->filter(fn ($r) => $r->employee_id !== $e->id && \App\Services\Workflow\Workflow::managerOf($r->employee)?->id === $e->id)->values();
+        return response()->json(['data' => $mine ? ExitCase::full($mine, $u) : null, 'leaving' => $leaving ? array_replace(ExitCase::full($leaving, $u), ['text' => null, 'termination' => null, 'reasons' => [], 'steps' => []]) : null, 'receiving' => $receiving->map(fn ($r) => ExitCase::full($r, $u))->values(),
             'team' => $team->map(fn ($r) => ExitCase::full($r, $u))->values(),
             'lists' => ['reasons' => ExitFlow::lists()['reasons'], 'questions' => ExitFlow::lists()['questions']], 'policy' => Settings::policy('exit'),
             'colleagues' => Employee::current()->where('id', '!=', $e->id)->where('status', '!=', 'resigning')->orderBy('name')->get(['id', 'code', 'name', 'name_en', 'department_id'])
@@ -84,7 +87,7 @@ class MyExitController extends Controller
     {
         $e = $this->me($request);
         $r = Resignation::with('employee')->findOrFail($id);
-        if ($r->employee_id !== $e->id && (int) ($r->handover['receiver_id'] ?? 0) !== $e->id && $r->employee?->manager_id !== $e->id) abort(404);
+        if ($r->employee_id !== $e->id && (int) ($r->handover['receiver_id'] ?? 0) !== $e->id && \App\Services\Workflow\Workflow::managerOf($r->employee)?->id !== $e->id) abort(404);
         return $r;
     }
 

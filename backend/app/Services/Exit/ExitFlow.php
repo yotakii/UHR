@@ -66,24 +66,49 @@ class ExitFlow
         $isHr = Perm::can($by, 'employees', 'edit') && Perm::scope($by, 'employees') === 'all';
         if (! $isManager && ! $isHr) throw new ApiException(L::t('إنهاء العقد من الموارد البشرية أو المدير المباشر.', 'A termination is raised by HR or the direct manager.'), 'forbidden', 403);
         if ($e->id === $by->employee_id) throw new ApiException(L::t('لا يمكنك إنهاء عقدك.', 'You cannot terminate yourself.'), 'forbidden', 403);
+        $death = ($in['cause'] ?? null) === 'death';   // الوفاة (2.3): تاريخها سابق، ولا معنى لأهلية إعادة التعيين
         $d = Validator::make($in, ['cause' => ['required', 'in:'.implode(',', self::keys('causes'))], 'reasons' => ['nullable', 'array'], 'reasons.*' => ['in:'.implode(',', self::keys('dismissal_reasons'))],
-            'other' => ['nullable', 'string', 'max:1000'], 'last_day' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'], 'rehire' => ['required', 'boolean'],
+            'other' => ['nullable', 'string', 'max:1000'], 'last_day' => ['required', 'date_format:Y-m-d', ...($death ? ['before_or_equal:today', ...($e->hire_date ? ['after_or_equal:'.$e->hire_date->toDateString()] : [])] : ['after_or_equal:today'])],
+            'rehire' => [$death ? 'nullable' : 'required', 'boolean'],
             'rehire_reason' => ['nullable', 'string', 'max:1000'], 'notes' => ['required', 'string', 'min:10', 'max:4000']],
-            ['last_day.after_or_equal' => L::t('آخر يوم عمل اليوم أو بعده.', 'The last day is today or later.')],
+            ['last_day.after_or_equal' => $death ? L::t('تاريخ الوفاة لا يسبق تاريخ التعيين.', 'The date of death cannot precede the hire date.') : L::t('آخر يوم عمل اليوم أو بعده.', 'The last day is today or later.'),
+                'last_day.before_or_equal' => L::t('تاريخ الوفاة اليوم أو قبله.', 'The date of death is today or earlier.')],
             ['cause' => L::t('نوع الإنهاء', 'Termination type'), 'notes' => L::t('الملاحظات', 'Notes'), 'last_day' => L::t('آخر يوم عمل', 'Last working day')])->validate();
+        if ($d['cause'] !== 'dismissal') { $d['reasons'] = []; $d['other'] = null; }   // أسباب الفصل للفصل فقط (2.10)
+        if ($death) { $d['rehire'] = null; $d['rehire_reason'] = null; }
         if ($d['cause'] === 'dismissal' && empty($d['reasons'])) throw ApiException::field('reasons', L::t('اختر سبب الفصل.', 'Choose the dismissal reason.'), 'reasons_required');
         if (in_array('other', $d['reasons'] ?? [], true) && mb_strlen(trim((string) ($d['other'] ?? ''))) < 5) throw ApiException::field('other', L::t('اذكر الأسباب الأخرى.', 'Describe the other reasons.'), 'other_required');
-        if (! $d['rehire'] && mb_strlen(trim((string) ($d['rehire_reason'] ?? ''))) < 5) throw ApiException::field('rehire_reason', L::t('اذكر سبب عدم الأهلية لإعادة التعيين.', 'Give the reason the employee is not eligible for rehire.'), 'rehire_reason_required');
+        if (! $death && ! $d['rehire'] && mb_strlen(trim((string) ($d['rehire_reason'] ?? ''))) < 5) throw ApiException::field('rehire_reason', L::t('اذكر سبب عدم الأهلية لإعادة التعيين.', 'Give the reason the employee is not eligible for rehire.'), 'rehire_reason_required');
         $this->ensureNoOpen($e);
         return DB::transaction(function () use ($by, $e, $d, $isHr) {
             $r = Resignation::create(['employee_id' => $e->id, 'kind' => 'termination', 'ref_no' => $this->ref('TRM'), 'last_day' => $d['last_day'], 'reason_key' => $d['cause'],
                 'reasons' => $d['reasons'] ?? [], 'text' => trim($d['notes']), 'termination' => ['cause' => $d['cause'], 'reasons' => $d['reasons'] ?? [], 'other' => trim((string) ($d['other'] ?? '')) ?: null],
-                'rehire' => (bool) $d['rehire'], 'rehire_reason' => trim((string) ($d['rehire_reason'] ?? '')) ?: null, 'status' => 'pending_manager', 'prev_status' => $e->status,
+                'rehire' => $d['rehire'] === null ? null : (bool) $d['rehire'], 'rehire_reason' => trim((string) ($d['rehire_reason'] ?? '')) ?: null, 'status' => 'pending_manager', 'prev_status' => $e->status,
                 'clearance' => [], 'requested_by' => $by->id]);
             $e->log("إنهاء عقد {$r->ref_no} قيد الاعتماد — آخر يوم {$r->last_day->toDateString()}", "Contract termination {$r->ref_no} pending — last day {$r->last_day->toDateString()}", 'danger', 'F-03');
             // HR الذي يرفع الإنهاء يكتب ملاحظاته في النموذج فلا يعتمده مرة ثانية
             $levels = array_values(array_filter(Workflow::chain('termination'), fn ($lv) => ! ($isHr && in_array($lv['role_key'], Workflow::HR_ROLES, true))));
             $this->flow->start($r, $e, $levels, $by);
+            return $r->refresh();
+        });
+    }
+
+    /** إلغاء إنهاء عقد قبل إغلاقه (2.7) — من رفعه أو الموارد البشرية، بسبب مكتوب */
+    public function cancelTermination(Resignation $r, User $u, string $note): Resignation
+    {
+        $isHr = Perm::can($u, 'employees', 'edit') && Perm::scope($u, 'employees') === 'all' && $u->employee_id !== $r->employee_id;
+        if ($r->kind !== 'termination' || (! $isHr && $u->id !== $r->requested_by)) throw new ApiException(L::t('لا يمكنك إلغاء هذا الطلب.', 'You cannot cancel this request.'), 'forbidden', 403);
+        if (! $r->isOpen()) throw new ApiException(L::t('الطلب مغلق.', 'The request is closed.'), 'closed', 409);
+        $min = (int) Settings::policy('leave_rules')['reject_min'];
+        if (mb_strlen(trim($note)) < $min) throw ApiException::field('note', L::t("اكتب سبب الإلغاء ({$min} أحرف على الأقل).", "Write the reason for cancelling (at least {$min} characters)."), 'reason_required');
+        return DB::transaction(function () use ($r, $u, $note) {
+            $cur = Workflow::current($r);
+            RequestStep::where('subject_type', $r->getMorphClass())->where('subject_id', $r->id)->whereIn('status', ['pending', 'waiting'])->update(['status' => 'cancelled']);
+            $r->update(['status' => 'cancelled', 'decided_at' => now()]);
+            ExitNotice::where('resignation_id', $r->id)->where('status', 'prepared')->delete();
+            $this->restore($r, 'إلغاء إنهاء العقد: '.trim($note), 'Contract termination cancelled: '.trim($note));
+            if ($cur?->user_id && $cur->user_id !== $u->id) Notify::user($cur->user_id, "أُلغي طلب إنهاء العقد {$r->ref_no} — لا يحتاج قراراً منك", "Termination {$r->ref_no} was cancelled — no decision needed", null);
+            Audit::record('exit.cancelled', $r, null, ['note' => trim($note)]);
             return $r->refresh();
         });
     }
@@ -123,7 +148,7 @@ class ExitFlow
         $e->update(['status' => 'resigning']);
         $e->log("اعتماد {$r->workflowLabel('ar')} {$r->ref_no} — بدء إجراءات الخروج، آخر يوم {$r->last_day->toDateString()}", "{$r->workflowLabel('en')} {$r->ref_no} approved — exit procedures started, last day {$r->last_day->toDateString()}", 'warn');
         // إشعار تقانة المعلومات بآخر يوم عمل (لإغلاق الحسابات والبريد)
-        foreach (User::whereHas('roles', fn ($q) => $q->where('key', 'admin'))->where('active', true)->pluck('id') as $id) {
+        foreach (User::where('company_id', $r->company_id)->whereHas('roles', fn ($q) => $q->where('key', 'admin'))->where('active', true)->pluck('id') as $id) {
             Notify::user($id, "آخر يوم عمل لـ {$e->name} هو {$r->last_day->toDateString()} — أغلق الحسابات والبريد", "{$e->name_en}'s last working day is {$r->last_day->toDateString()} — close the accounts and mailbox", 'offboarding:'.$r->id);
         }
         Notify::hr("بدء إجراءات خروج {$e->name}: تسليم المهام والعهدة والمخالصة ({$r->ref_no})", "Exit procedures started for {$e->name_en} ({$r->ref_no})", 'offboarding:'.$r->id);
@@ -216,8 +241,51 @@ class ExitFlow
         $tasks = array_map(fn ($t) => ['task' => trim($t['task']), 'status' => $t['status'], 'files' => trim((string) ($t['files'] ?? '')) ?: null, 'type' => $t['type'] ?? null,
             'remaining' => trim((string) ($t['remaining'] ?? '')) ?: null, 'location' => trim((string) ($t['location'] ?? '')) ?: null], array_values($d['tasks']));
         // أي تعديل يُسقط التواقيع السابقة
-        $r->update(['handover' => ['tasks' => $tasks, 'receiver_id' => (int) $d['receiver_id'], 'updated_at' => now()->toIso8601String()]]);
+        $h = ['tasks' => $tasks, 'receiver_id' => (int) $d['receiver_id'], 'updated_at' => now()->toIso8601String()];
+        if (self::cause($r) === 'death') $h['employee'] = $this->absentPledge($u, 'وفاة الموظف');   // لا تعهد من المسلِّم — ينتقل مباشرة للمستلم
+        $r->update(['handover' => $h]);
+        if (isset($h['employee'])) $this->notifyReceiver($r);
         return $r;
+    }
+
+    public static function cause(Resignation $r): ?string { return $r->termination['cause'] ?? null; }
+
+    private function absentPledge(User $u, string $note): array
+    {
+        return ['by' => $u->displayName('ar'), 'by_en' => $u->displayName('en'), 'at' => now()->toIso8601String(), 'absent' => true, 'note' => $note];
+    }
+
+    private function notifyReceiver(Resignation $r): void
+    {
+        $e = Employee::find($r->employee_id);
+        if ($rid = User::where('employee_id', $r->handover['receiver_id'] ?? 0)->value('id')) Notify::user($rid, "استلام مهام من {$e?->name} — راجع جدول المهام ووقّع الإقرار", "Task handover from {$e?->name_en} — review and acknowledge", 'handover:'.$r->id);
+    }
+
+    /** تعذّر توقيع المسلِّم (غادر أو امتنع أو بلا حساب) — تسجّله الموارد البشرية بسبب فيكمل المستلم (1.9) */
+    public function absentLeaver(Resignation $r, User $u, string $note): Resignation
+    {
+        $this->inClearance($r);
+        $h = $r->handover ?? [];
+        if (Perm::scope($u, 'employees') !== 'all' || $u->employee_id === $r->employee_id) throw new ApiException(L::t('هذا الإجراء للموارد البشرية.', 'Only HR can do this.'), 'forbidden', 403);
+        if (empty($h['tasks'])) throw new ApiException(L::t('أدخل جدول المهام أولاً.', 'Fill in the task list first.'), 'no_tasks', 409);
+        if (! empty($h['employee'])) throw new ApiException(L::t('سبق التوقيع.', 'Already signed.'), 'already_signed', 409);
+        if (mb_strlen(trim($note)) < 5) throw ApiException::field('note', L::t('اذكر سبب تعذّر التوقيع.', 'Give the reason the signature is not possible.'), 'reason_required');
+        $h['employee'] = $this->absentPledge($u, trim($note));
+        $r->update(['handover' => $h]);
+        $this->notifyReceiver($r);
+        Audit::record('exit.leaver_absent', $r, null, ['note' => trim($note)]);
+        return $r;
+    }
+
+    /** الصفات التي يستطيع المستخدم التوقيع بها في F-05 (بلا اعتبار الترتيب) — مصدر واحد للشاشات والخادم */
+    public static function handoverRoles(Resignation $r, User $u): array
+    {
+        $h = $r->handover ?? [];
+        $e = $r->relationLoaded('employee') ? $r->employee : Employee::find($r->employee_id);
+        $isHr = Perm::scope($u, 'employees') === 'all' && $u->employee_id !== $r->employee_id;
+        $mgr = Workflow::managerOf($e);
+        return array_keys(array_filter(['employee' => $u->employee_id && $u->employee_id === $r->employee_id, 'receiver' => $u->employee_id && $u->employee_id === ($h['receiver_id'] ?? 0),
+            'manager' => $mgr ? $u->employee_id === $mgr->id : $isHr, 'hr' => $isHr]));
     }
 
     /** التوقيع بالترتيب: تعهد المسلِّم ← إقرار المستلم ← مصادقة المدير ← مصادقة HR */
@@ -232,16 +300,10 @@ class ExitFlow
         if ($i === false) abort(404);
         foreach (array_slice($order, 0, $i) as $prev) if (empty($h[$prev])) throw new ApiException(L::t('التواقيع بالترتيب: المسلِّم ثم المستلم ثم المدير ثم الموارد البشرية.', 'Signatures go in order: employee, receiver, manager, HR.'), 'out_of_order', 409);
         if (! empty($h[$as])) throw new ApiException(L::t('سبق التوقيع.', 'Already signed.'), 'already_signed', 409);
-        $ok = match ($as) {
-            'employee' => $u->employee_id === $r->employee_id,
-            'receiver' => $u->employee_id === ($h['receiver_id'] ?? 0),
-            'manager' => ($u->employee_id && $u->employee_id === $e->manager_id) || (! $e->manager_id && Perm::scope($u, 'employees') === 'all'),
-            'hr' => Perm::scope($u, 'employees') === 'all' && $u->employee_id !== $r->employee_id,
-        };
-        if (! $ok) throw new ApiException(L::t('هذا التوقيع ليس لك.', 'This signature is not yours.'), 'forbidden', 403);
+        if (! in_array($as, self::handoverRoles($r, $u), true)) throw new ApiException(L::t('هذا التوقيع ليس لك.', 'This signature is not yours.'), 'forbidden', 403);
         $h[$as] = ['by' => $u->displayName('ar'), 'by_en' => $u->displayName('en'), 'at' => now()->toIso8601String()];
         $r->update(['handover' => $h]);
-        if ($as === 'employee' && ($rid = User::where('employee_id', $h['receiver_id'])->value('id'))) Notify::user($rid, "استلام مهام من {$e->name} — راجع جدول المهام ووقّع الإقرار", "Task handover from {$e->name_en} — review and acknowledge", 'handover:'.$r->id);
+        if ($as === 'employee') $this->notifyReceiver($r);
         if ($as === 'hr') $e->log('اكتمل تسليم المهام F-05', 'Task handover complete (F-05)', 'ok', 'F-05');
         return $r;
     }
@@ -268,13 +330,16 @@ class ExitFlow
             $items = array_map(function ($it) use ($saved, $r, $assets, $bal) {
                 $v = $saved['items'][$it['key']] ?? null;
                 $auto = $it['auto'] ?? null;
-                $row = ['key' => $it['key'], 'ar' => $it['ar'], 'en' => $it['en'], 'auto' => $auto, 'amount' => (bool) ($it['amount'] ?? false), 'state' => $v['state'] ?? null, 'note' => $v['note'] ?? null, 'value' => $v['value'] ?? null];
+                $row = ['key' => $it['key'], 'ar' => $it['ar'], 'en' => $it['en'], 'auto' => $auto, 'amount' => (bool) ($it['amount'] ?? false), 'state' => $v['state'] ?? null, 'note' => $v['note'] ?? null, 'value' => $v['value'] ?? null, 'currency' => $v['currency'] ?? (isset($v['value']) ? 'USD' : null)];
                 if ($auto === 'handover') $row['state'] = self::handoverDone($r) ? 'done' : null;
                 if ($auto === 'assets') {
                     $row['state'] = $assets->isEmpty() ? 'done' : null;
                     $row['pending'] = $assets->map(fn ($a) => ['id' => $a->id, 'tag' => $a->tag, 'name' => ['ar' => $a->name_ar, 'en' => $a->name_en], 'value' => (float) $a->value, 'status' => $a->status])->values();
                 }
-                if ($auto === 'leave') $row['balance'] = $bal ? ['entitlement' => $bal['entitlement'], 'used' => $bal['used'], 'remaining' => max(0, $bal['remaining'])] : null;
+                if ($auto === 'leave') {
+                    $row['balance'] = $bal ? ['entitlement' => $bal['entitlement'], 'used' => $bal['used'], 'remaining' => max(0, $bal['remaining'])] : null;
+                    if ($row['state'] === 'none' && ($row['balance']['remaining'] ?? 0) > 0) $row['state'] = empty($saved['signed']) ? null : 'done';   // «لا يوجد» مع رصيد متبقٍ (2.9)
+                }
                 return $row;
             }, $s['items']);
             return ['key' => $s['key'], 'ar' => $s['ar'], 'en' => $s['en'], 'role' => $s['role'], 'items' => $items, 'signed' => $saved['signed'] ?? null,
@@ -282,13 +347,23 @@ class ExitFlow
         }, self::lists()['sections']);
     }
 
+    /**
+     * فصل المهام (2.6): كل جهة يوقّعها حامل دورها فقط. الموارد البشرية تحل محل جهة لا صاحب لها (لا مدير، أو لا حساب فعّالاً بالدور)،
+     * أو عن الجميع إن أوقفت الشركة الفصل (سياسة exit.separate_signing).
+     */
     public static function canSign(User $u, string $role, Resignation $r): bool
     {
         if ($u->employee_id === $r->employee_id || $u->company_id !== $r->company_id) return false;
         $u->loadMissing('roles');
-        if ($u->hasRole(...Workflow::HR_ROLES)) return true;
-        if ($role === 'manager') return $u->employee_id && $u->employee_id === Employee::whereKey($r->employee_id)->value('manager_id');
-        return $u->hasRole($role);
+        $isHr = $u->hasRole(...Workflow::HR_ROLES);
+        if ($isHr && (in_array($role, Workflow::HR_ROLES, true) || ! Settings::policy('exit')['separate_signing'])) return true;
+        if ($role === 'manager') {
+            $mgr = Workflow::managerOf($r->relationLoaded('employee') ? $r->employee : Employee::find($r->employee_id));
+            return $mgr ? $u->employee_id === $mgr->id : $isHr;
+        }
+        if ($u->hasRole($role)) return true;
+        return $isHr && ! User::where('company_id', $r->company_id)->where('active', true)->whereHas('roles', fn ($q) => $q->where('key', $role))
+            ->where(fn ($q) => $q->whereNull('employee_id')->orWhere('employee_id', '!=', $r->employee_id))->exists();
     }
 
     /** تأشير بند: done (تم/لا يوجد)، missing (لم يُسلَّم — مع ملاحظة)، أو مبلغ للمالية */
@@ -300,10 +375,12 @@ class ExitFlow
         if (! self::canSign($u, $s['role'], $r)) throw new ApiException(L::t('هذه الجهة ليست من صلاحيتك.', 'This section is not yours.'), 'forbidden', 403);
         if (! empty($r->clearance[$section]['signed'])) throw new ApiException(L::t('وُقّعت هذه الجهة.', 'This section is already signed.'), 'already_signed', 409);
         if (in_array($it['auto'] ?? null, ['handover', 'assets'], true)) throw new ApiException(L::t('هذا البند يكتمل من النظام.', 'This item is completed by the system.'), 'auto_item', 409);
-        $d = Validator::make($in, ['state' => ['required', 'in:done,none,missing'], 'note' => ['nullable', 'string', 'max:500'], 'value' => ['nullable', 'numeric', 'min:0']])->validate();
+        $d = Validator::make($in, ['state' => ['required', 'in:done,none,missing'], 'note' => ['nullable', 'string', 'max:500'], 'value' => ['nullable', 'numeric', 'min:0'], 'currency' => ['nullable', 'string', 'regex:/^[A-Z]{3}$/']])->validate();
+        if (($it['auto'] ?? null) === 'leave' && $d['state'] === 'none' && app(\App\Services\Leave\LeaveService::class)->balance(Employee::findOrFail($r->employee_id))['remaining'] > 0) throw ApiException::field('state', L::t('للموظف رصيد إجازات متبقٍ — لا يُسجَّل «لا يوجد».', 'The employee has leave left — it cannot be marked “none”.'), 'leave_remaining');
         if ($d['state'] === 'missing' && mb_strlen(trim((string) ($d['note'] ?? ''))) < 3) throw ApiException::field('note', L::t('اذكر ما لم يُسلَّم.', 'Describe what is missing.'), 'note_required');
         $c = $r->clearance ?: $this->blankClearance();
-        $c[$section]['items'][$item] = ['state' => $d['state'], 'note' => trim((string) ($d['note'] ?? '')) ?: null, 'value' => ($it['amount'] ?? false) ? round((float) ($d['value'] ?? 0), 2) : null,
+        $c[$section]['items'][$item] = ['state' => $d['state'], 'note' => trim((string) ($d['note'] ?? '')) ?: null, 'value' => ($it['amount'] ?? false) ? round($d['state'] === 'done' ? (float) ($d['value'] ?? 0) : 0, 2) : null,
+            'currency' => ($it['amount'] ?? false) ? ($d['currency'] ?? Employee::whereKey($r->employee_id)->value('currency')) : null,
             'by' => $u->displayName('ar'), 'at' => now()->toIso8601String()];
         $r->update(['clearance' => $c]);
         return $r;
@@ -337,14 +414,29 @@ class ExitFlow
 
     // ── مقابلة الخروج ──
 
+    /** أول يوم تُسجَّل فيه المقابلة */
+    public static function interviewFrom(Resignation $r): string
+    {
+        return $r->last_day->copy()->subDays((int) Settings::policy('exit')['interview_days_before'])->toDateString();
+    }
+
     public function saveExit(Resignation $r, User $u, array $in): Resignation
     {
         if (! in_array($r->status, ['clearance', 'closed'], true)) throw new ApiException(L::t('مقابلة الخروج بعد اعتماد الطلب.', 'The exit interview follows the approval.'), 'not_clearance', 409);
-        $d = Validator::make($in, ['answers' => ['nullable', 'array'], 'answers.*' => ['nullable', 'string', 'max:2000'], 'rating' => ['required', 'integer', 'between:1,5'], 'would_return' => ['required', 'boolean'],
-            'rehire' => ['required', 'boolean'], 'rehire_reason' => ['nullable', 'string', 'max:1000'], 'noncompete' => ['required', 'boolean'], 'rights' => ['required', 'boolean'], 'notes' => ['nullable', 'string', 'max:4000']])->validate();
+        if (self::cause($r) === 'death') throw new ApiException(L::t('لا مقابلة خروج في حالة الوفاة.', 'No exit interview in case of death.'), 'not_applicable', 409);
+        // 2.5: في آخر يوم أو قبله بالمدة المسموحة فقط، وبإجابات فعلية — أو تُسجَّل «تعذّر إجراؤها» بسبب ولا تدخل في الإحصاءات
+        if (now()->toDateString() < self::interviewFrom($r)) throw new ApiException(L::t('تُجرى مقابلة الخروج ابتداءً من '.self::interviewFrom($r).'.', 'The exit interview can be recorded from '.self::interviewFrom($r).'.'), 'interview_too_early', 409);
+        $declined = filter_var($in['declined'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $need = $declined ? 'nullable' : 'required';
+        $d = Validator::make($in, ['answers' => ['nullable', 'array'], 'answers.*' => ['nullable', 'string', 'max:2000'], 'rating' => [$need, 'integer', 'between:1,5'], 'would_return' => [$need, 'boolean'],
+            'rehire' => ['required', 'boolean'], 'rehire_reason' => ['nullable', 'string', 'max:1000'], 'noncompete' => ['required', 'boolean'], 'rights' => ['required', 'boolean'], 'notes' => ['nullable', 'string', 'max:4000'], 'declined' => ['nullable', 'boolean']],
+            ['rating.required' => L::t('اختر تقييم الموظف لتجربته.', 'Choose the employee’s rating.'), 'would_return.required' => L::t('حدّد رغبته بالعودة.', 'State whether they would return.'), 'rehire.required' => L::t('حدّد أهلية إعادة التعيين.', 'State the rehire eligibility.')])->validate();
         if (! $d['rehire'] && mb_strlen(trim((string) ($d['rehire_reason'] ?? ''))) < 5) throw ApiException::field('rehire_reason', L::t('اذكر سبب عدم الأهلية لإعادة التعيين.', 'Give the reason the employee is not eligible for rehire.'), 'rehire_reason_required');
         $answers = array_intersect_key(array_filter($d['answers'] ?? [], fn ($v) => trim((string) $v) !== ''), array_flip(self::keys('questions')));
-        $r->update(['exit' => ['answers' => $answers, 'rating' => (int) $d['rating'], 'would_return' => (bool) $d['would_return'], 'noncompete' => (bool) $d['noncompete'], 'rights' => (bool) $d['rights'],
+        $min = min((int) Settings::policy('exit')['interview_min_answers'], count(self::keys('questions')));
+        if ($declined && mb_strlen(trim((string) ($d['notes'] ?? ''))) < 10) throw ApiException::field('notes', L::t('اذكر سبب تعذّر المقابلة (10 أحرف على الأقل).', 'Give the reason the interview was not possible (at least 10 characters).'), 'reason_required');
+        if (! $declined && count($answers) < $min) throw ApiException::field('answers', L::t("أجب عن {$min} أسئلة على الأقل (أُجيب عن ".count($answers).').', "Answer at least {$min} questions (".count($answers).' answered).'), 'answers_required');
+        $r->update(['exit' => ['declined' => $declined, 'answers' => $answers, 'rating' => $declined ? null : (int) $d['rating'], 'would_return' => $declined ? null : (bool) $d['would_return'], 'noncompete' => (bool) $d['noncompete'], 'rights' => (bool) $d['rights'],
             'notes' => trim((string) ($d['notes'] ?? '')) ?: null, 'at' => now()->toIso8601String(), 'by' => $u->displayName('ar'), 'by_en' => $u->displayName('en')],
             'rehire' => (bool) $d['rehire'], 'rehire_reason' => trim((string) ($d['rehire_reason'] ?? '')) ?: null]);
         return $r;
@@ -366,18 +458,32 @@ class ExitFlow
         if ($e->hire_date && $e->hire_date->format('Y-m') === substr($last, 0, 7)) $days = max(0, $days - (int) $e->hire_date->format('d') + 1);
         $bal = app(\App\Services\Leave\LeaveService::class)->balance($e);
         $remaining = max(0, (float) $bal['remaining']);
-        $assets = \App\Models\Asset::where('employee_id', $e->id)->whereIn('status', ['assigned', 'pending_ack'])->sum('value');
-        $advances = (float) \App\Models\Advance::where('employee_id', $e->id)->where('status', 'open')->sum('amount');
-        $finance = 0.0;
-        foreach (($r->clearance['finance']['items'] ?? []) as $it) $finance += (float) ($it['value'] ?? 0);
+        // كل المبالغ بعملة راتب الموظف (2.16): قيم العهد بالدولار، وذمم F-07 والسلف وكلفة التدريب بعملتها ← بسعر الصرف النافذ في آخر يوم
+        $src = ['assets' => ['USD' => (float) \App\Models\Asset::where('employee_id', $e->id)->whereIn('status', ['assigned', 'pending_ack'])->sum('value')],
+            'advances' => \App\Models\Advance::where('employee_id', $e->id)->where('status', 'open')->get()->groupBy('currency')->map(fn ($g) => (float) $g->sum('amount'))->all(),
+            'finance' => [], 'training' => \App\Services\Training\Records::settlementByCurrency($r->id)];
+        foreach ($r->clearance ?? [] as $sec) foreach ($sec['items'] ?? [] as $it) if ((float) ($it['value'] ?? 0) > 0) { $c = $it['currency'] ?? 'USD'; $src['finance'][$c] = ($src['finance'][$c] ?? 0) + (float) $it['value']; }
+        $fx = []; $missing = [];
+        $sum = function (string $k) use ($src, $e, $last, &$fx, &$missing) {
+            $t = 0.0;
+            foreach ($src[$k] as $cur => $amt) {
+                if ($amt == 0.0) continue;
+                if (! $x = \App\Models\ExchangeRate::lookup($cur, $e->currency, $last)) { $missing[$cur] = $cur; continue; }
+                if ($cur !== $e->currency) $fx[$cur] = $x;
+                $t += $amt * $x['rate'];
+            }
+            return $t;
+        };
+        $assets = $sum('assets'); $advances = $sum('advances'); $finance = $sum('finance'); $training = $sum('training');
         $short = $r->kind === 'resignation' && ! $r->notice_waived && $r->notice_until && $last < $r->notice_until->toDateString();
         $noticePay = $short ? $salary * (float) $p['notice_pay_months'] : 0.0;
         $death = ($r->termination['cause'] ?? null) === 'death' ? $salary * (float) $p['death_grant_months'] + max(0, $salary - $days * $daily) : 0.0;
         $m = ['daily' => $daily, 'days' => $days, 'pro_rata' => $days * $daily, 'leave_days' => $remaining, 'leave_pay' => $remaining * $daily, 'death_grant' => $death,
             'assets' => (float) $assets, 'advances' => $advances, 'finance' => $finance, 'notice_short' => $short, 'notice_pay' => $noticePay,
-            'training' => \App\Services\Training\Records::settlementDeduction($r->id)];   // استرداد تكلفة تدريب معتمد (BR-13)
+            'training' => $training];   // استرداد تكلفة تدريب معتمد (BR-13)
         $m['total'] = $m['pro_rata'] + $m['leave_pay'] + $m['death_grant'] - $m['assets'] - $m['advances'] - $m['finance'] - $m['notice_pay'] - $m['training'];
-        return array_map(fn ($v) => is_float($v) ? round($v, 2) : $v, $m) + ['currency' => $e->currency];
+        return array_map(fn ($v) => is_float($v) ? round($v, 2) : $v, $m) + ['currency' => $e->currency, 'fx' => (object) $fx, 'rate_missing' => array_values($missing),
+            'sources' => (object) array_filter(array_map(fn ($x) => array_filter($x, fn ($v, $c) => $v > 0 && $c !== $e->currency, ARRAY_FILTER_USE_BOTH), $src))];
     }
 
     // ── نسخ الحساب للبديل (D-14) ──
@@ -424,10 +530,12 @@ class ExitFlow
         return DB::transaction(function () use ($r, $u) {
             $e = Employee::findOrFail($r->employee_id);
             $st = self::settlement($r);
+            if ($st['rate_missing']) throw new ApiException(L::t('أدخل سعر الصرف إلى '.$st['currency'].' أولاً: '.implode('، ', $st['rate_missing']).' (الكشف الشهري ← أسعار الصرف).', 'Add the exchange rate to '.$st['currency'].' first: '.implode(', ', $st['rate_missing']).' (monthly sheet → exchange rates).'), 'rate_missing', 409);
             $p = Settings::policy('exit');
+            $inform = $p[$r->kind === 'termination' ? 'inform_termination' : 'inform_resignation'] ?? 'none';
             $r->update(['status' => 'closed', 'closed_at' => now(), 'closed_by' => $u->id, 'settlement' => $st, 'settlement_total' => $st['total'],
                 'followups' => ['labor' => ['done' => false], 'insurance' => ['done' => false, 'due' => Carbon::parse($r->last_day->toDateString())->addDays((int) $p['insurance_days'])->toDateString()],
-                    'informed' => ['done' => true, 'at' => now()->toIso8601String()]]]);
+                    'informed' => ['done' => $inform !== 'none', 'who' => $inform, 'at' => now()->toIso8601String()]]]);
             $e->update(['status' => 'terminated', 'end_date' => $r->last_day]);
             \App\Services\Attendance\NfcGate::disableAll($e, 'انتهاء الخدمة');
             // إلغاء طلباته المعلّقة
@@ -439,8 +547,12 @@ class ExitFlow
             }
             User::where('employee_id', $e->id)->update(['active' => false]);   // تنتهي جلساته (ResolveTenant)
             $e->log("انتهت الخدمة {$r->ref_no} — المخالصة {$st['total']} {$st['currency']}", "Service ended {$r->ref_no} — settlement {$st['total']} {$st['currency']}", 'danger', 'F-33');
-            // إعلام كل الموظفين
-            foreach (User::where('company_id', \App\Support\Tenant::id())->where('active', true)->whereNotNull('employee_id')->pluck('id') as $id) Notify::user($id, "انتهت خدمة {$e->name} في الشركة — نشكره على ما قدّم", "{$e->name_en} has left the company — thank you for everything", null);
+            // من يُعلَم بانتهاء الخدمة حسب السياسة (2.17): كل الشركة أو الإدارة أو لا أحد — بلا سبب، والموارد البشرية تتابع من شاشتها
+            if ($inform !== 'none') {
+                $thanks = $e->gender === 'F' ? 'نشكرها على ما قدّمت' : 'نشكره على ما قدّم';
+                foreach (User::where('company_id', \App\Support\Tenant::id())->where('active', true)->whereHas('employee', fn ($q) => $q->when($inform === 'department', fn ($w) => $w->where('department_id', $e->department_id)))->pluck('id') as $id)
+                    Notify::user($id, "انتهت خدمة {$e->name} في الشركة".($r->kind === 'termination' ? '' : " — {$thanks}"), "{$e->name_en} has left the company".($r->kind === 'termination' ? '' : ' — thank you for everything'), null);
+            }
             Audit::record('exit.closed', $r, null, ['total' => $st['total'], 'kind' => $r->kind]);
             return $r->refresh();
         });
@@ -461,6 +573,7 @@ class ExitFlow
     public function serviceCertificate(Resignation $r, User $u): Resignation
     {
         if (! in_array($r->status, ['clearance', 'closed'], true)) throw new ApiException(L::t('بعد اعتماد الطلب.', 'After the approval.'), 'not_clearance', 409);
+        if ($r->status !== 'closed' && Settings::policy('exit')['certificate_after_close']) throw new ApiException(L::t('تصدر شهادة الخدمة بعد استكمال إجراءات الخروج وإغلاق الملف.', 'The service certificate is issued after the exit procedures are complete and the file is closed.'), 'not_closed', 409);
         if (! $r->service_cert_no) {
             $y = now()->year;
             $r->update(['service_cert_no' => 'HR/'.Counters::next("service-cert-{$y}").'/'.$y, 'service_cert_at' => now()]);
@@ -498,17 +611,20 @@ class ExitFlow
 
     public static function report(string $from, string $to): array
     {
-        $rows = Resignation::with('employee.department')->where('kind', 'resignation')->whereIn('status', ['clearance', 'closed'])->whereBetween('decided_at', [$from.' 00:00:00', $to.' 23:59:59'])->get();
-        $names = collect(self::lists()['reasons'])->keyBy('key');
-        $reason = fn ($r) => $r->hr_interview['reasons'] ?? $r->reasons ?? [$r->reason_key];
+        // الاستقالات وحالات إنهاء العقد معاً (2.4): سبب الإنهاء نوعه (فصل، وفاة…) ومعه أسباب الفصل
+        $rows = Resignation::with('employee.department')->whereIn('status', ['clearance', 'closed'])->whereBetween('decided_at', [$from.' 00:00:00', $to.' 23:59:59'])->get();
+        $res = $rows->where('kind', 'resignation');
+        $lists = self::lists();
+        $names = collect($lists['reasons'])->keyBy('key')->union(collect($lists['causes'])->mapWithKeys(fn ($x) => ["cause:{$x['key']}" => $x]))->union(collect($lists['dismissal_reasons'])->mapWithKeys(fn ($x) => ["dismissal:{$x['key']}" => $x]));
+        $reason = fn ($r) => $r->kind === 'termination' ? ['cause:'.(self::cause($r) ?? $r->reason_key), ...array_map(fn ($k) => "dismissal:{$k}", $r->reasons ?? [])] : ($r->hr_interview['reasons'] ?? $r->reasons ?? [$r->reason_key]);
         $byReason = [];
         foreach ($rows as $r) foreach ($reason($r) as $k) $byReason[$k] = ($byReason[$k] ?? 0) + 1;
         arsort($byReason);
-        return ['count' => $rows->count(), 'terminations' => Resignation::where('kind', 'termination')->whereIn('status', ['clearance', 'closed'])->whereBetween('decided_at', [$from.' 00:00:00', $to.' 23:59:59'])->count(),
-            'reasons' => collect($byReason)->map(fn ($n, $k) => ['key' => $k, 'ar' => $names[$k]['ar'] ?? $k, 'en' => $names[$k]['en'] ?? $k, 'count' => $n])->values(),
+        return ['count' => $res->count(), 'terminations' => $rows->count() - $res->count(),
+            'reasons' => collect($byReason)->map(fn ($n, $k) => ['key' => $k, 'ar' => $names[$k]['ar'] ?? $k, 'en' => $names[$k]['en'] ?? $k, 'count' => $n, 'kind' => str_contains($k, ':') ? 'termination' : 'resignation'])->values(),
             'departments' => $rows->groupBy(fn ($r) => $r->employee?->department_id)->map(fn ($g) => ['ar' => $g->first()->employee?->department?->name_ar, 'en' => $g->first()->employee?->department?->name_en, 'count' => $g->count(),
                 'reasons' => collect($g)->flatMap($reason)->countBy()->sortDesc()->keys()->take(3)->map(fn ($k) => ['ar' => $names[$k]['ar'] ?? $k, 'en' => $names[$k]['en'] ?? $k])->values()])->values(),
             'rating' => round((float) $rows->filter(fn ($r) => isset($r->exit['rating']))->avg(fn ($r) => $r->exit['rating']), 1),
-            'would_return' => $rows->filter(fn ($r) => ! empty($r->exit['would_return']))->count(), 'rehire' => $rows->where('rehire', true)->count()];
+            'interviews' => $rows->filter(fn ($r) => isset($r->exit['rating']))->count(), 'would_return' => $rows->filter(fn ($r) => ! empty($r->exit['would_return']))->count(), 'rehire' => $rows->where('rehire', true)->count()];
     }
 }

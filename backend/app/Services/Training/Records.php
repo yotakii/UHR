@@ -123,6 +123,12 @@ class Records
         return (float) TdCommitment::where('resignation_id', $resignationId)->where('status', 'recovered')->sum('recovery');
     }
 
+    /** المبالغ المستردة حسب عملتها [USD => 120] — تُحوَّل لعملة الراتب في التسوية */
+    public static function settlementByCurrency(int $resignationId): array
+    {
+        return TdCommitment::where('resignation_id', $resignationId)->where('status', 'recovered')->get()->groupBy('currency')->map(fn ($g) => (float) $g->sum('recovery'))->all();
+    }
+
     // ———————————————— السجل التدريبي F-06 ————————————————
 
     public static function record(Employee $e): array

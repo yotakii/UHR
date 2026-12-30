@@ -268,7 +268,7 @@ class Reviews
             if ($a->kind === 'points' || ($a->amount <= 0 && $a->points > 0)) {
                 $e = Employee::whereKey($a->employee_id)->lockForUpdate()->firstOrFail();
                 $e->update(['points' => $e->points + $a->points, 'lifetime_points' => $e->lifetime_points + $a->points]);
-                PointLog::create(['employee_id' => $e->id, 'points' => $a->points, 'reason_ar' => "مكافأة التقييم (النتيجة {$a->score})", 'reason_en' => "Performance reward (score {$a->score})", 'by_user_id' => $by->id, 'at' => now()]);
+                PointLog::create(['employee_id' => $e->id, 'points' => $a->points, 'reason_ar' => "مكافأة التقييم (النتيجة {$a->score})", 'reason_en' => "Performance reward (score {$a->score})", 'by_user_id' => $by->id, 'at' => now(), 'source' => 'award', 'source_id' => $a->id]);
                 $a->fill($base + ['status' => 'paid', 'paid_at' => now()])->save();
             } elseif ($a->amount <= 0) {
                 $a->fill($base + ['status' => 'rejected'])->save();

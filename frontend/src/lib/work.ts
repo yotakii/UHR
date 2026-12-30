@@ -8,12 +8,16 @@ export type TaskStatus = 'todo' | 'in_progress' | 'review' | 'done' | 'cancelled
 export type Priority = 'low' | 'normal' | 'high' | 'urgent'
 export interface Task {
   id: number; title: string; description: string | null; priority: Priority; status: TaskStatus; progress: number; due_on: string | null; overdue: boolean
-  employee: { id: number; code: string; name: Bi } | null; by: Bi | null; self: boolean; kpi: (Bi & { id: number }) | null; points: number
+  employee: { id: number; code: string; name: Bi } | null; by: Bi | null; self: boolean; kpi: (Bi & { id: number }) | null; points: number; points_base: number | null; late: boolean
+  group: { total: number; done: number; people: { name: Bi; status: TaskStatus | null; progress: number | null }[] } | null
   created_at: string | null; completed_at: string | null; close_note: string | null; comments: { id: number; body: string; at: string | null; by: Bi | null }[] | null; comments_count: number | null
   can: { manage: boolean; progress: boolean; decide: boolean }
 }
 export interface Person { id: number; code: string; ar: string; en: string; dept: number | null }
-export interface PointsCfg { enabled: boolean; task: Record<Priority, number>; late_factor: number; kpi_met: number; kpi_exceed: number; exceed_pct: number; review: { high: number; mid: number; low: number } }
+export interface PointsCfg { enabled: boolean; task: Record<Priority, number>; late_factor: number; kpi_met: number; kpi_exceed: number; exceed_pct: number; review: { high: number; mid: number; low: number }
+  self_tasks: 'managers' | 'everyone' | 'none'; self_points: boolean; due_required: boolean; about: Record<Priority, Bi> }
+/** نقاط المهمة المسلَّمة بعد موعدها — كحساب الخادم */
+export const latePoints = (c: PointsCfg, p: Priority) => Math.floor(Math.round(c.task[p] * c.late_factor * 1e4) / 1e4)
 export interface TasksPage {
   data: Task[]; counts: { mine: number; team_review: number; overdue: number }; people: Person[]; kpis: (Bi & { id: number })[]; points: PointsCfg; me: number | null
   can: { team: boolean; assign: boolean; self: boolean; settings: boolean }
@@ -24,7 +28,7 @@ export const useTasks = (view: TaskView, status: TaskFilter, q: string) => useQu
   queryFn: () => api<TasksPage>(`/work/tasks?view=${view}&status=${status}&q=${encodeURIComponent(q)}`) })
 export const useTask = (id: number | null) => useQuery({ queryKey: ['work', 'task', id], enabled: !!id, queryFn: () => api<{ data: Task }>(`/work/tasks/${id}`).then(r => r.data) })
 const refresh = () => { queryClient.invalidateQueries({ queryKey: ['work'] }); queryClient.invalidateQueries({ queryKey: ['me', 'rewards'] }) }
-export interface TaskInput { title: string; description: string; employee_id: number; priority: Priority; due_on: string; kpi_id: number | null }
+export interface TaskInput { title: string; description: string; employee_ids?: number[]; apply_group?: boolean; priority: Priority; due_on: string; kpi_id: number | null }
 export const useSaveTask = (id: number | null) => useMutation({ mutationFn: (v: TaskInput) => api<{ data: Task }>(id ? `/work/tasks/${id}` : '/work/tasks', { method: id ? 'PUT' : 'POST', json: { ...v, due_on: v.due_on || null } }), onSuccess: refresh })
 export const useTaskProgress = (id: number) => useMutation({ mutationFn: (v: { status: TaskStatus; progress?: number; note?: string }) => api<{ data: Task }>(`/work/tasks/${id}/progress`, { json: v }), onSuccess: refresh })
 export const useTaskDecide = (id: number) => useMutation({ mutationFn: (v: { approve: boolean; note?: string }) => api<{ data: Task }>(`/work/tasks/${id}/decide`, { json: v }), onSuccess: refresh })

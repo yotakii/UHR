@@ -35,14 +35,25 @@ class AppointmentFlow
 
     public static function canDecide(User $user, AppointmentApproval $step): bool
     {
+        if ($user->company_id !== \App\Support\Tenant::id()) return false;
+        if ($step->deputy_id && $step->deputy_id === $user->id) return true;
         if ($step->approver_id) return $step->approver_id === $user->id;
         $key = self::roleKey($step);
         return $key && $user->hasRole($key);
     }
 
+    /** إشعار كل من يستطيع اعتماد المستوى الحالي */
+    public static function notifyCurrent(Appointment $ap, Candidate $c): void
+    {
+        if (! $s = self::current($ap)) return;
+        $ids = $s->approver_id ? collect([$s->approver_id]) : User::where('company_id', \App\Support\Tenant::id())->where('active', true)->whereHas('roles', fn ($q) => $q->where('key', self::roleKey($s)))->pluck('id');
+        foreach ($ids->push($s->deputy_id)->filter()->unique() as $id) Notify::user($id, "قرار تعيين {$c->name} بانتظار اعتمادك ({$s->role_ar})", 'Appointment of '.($c->name_en ?: $c->name)." awaits your approval ({$s->role_en})", 'approvals');
+    }
+
     /** دور المستوى من سلسلة الاعتماد (للمستويات بلا صاحب محدد) */
     public static function roleKey(AppointmentApproval $step): ?string
     {
+        if ($step->role_key) return $step->role_key;
         $levels = \App\Models\ApprovalChain::where('type', 'appointment')->value('levels') ?? [];
         return $levels[$step->level - 1]['role_key'] ?? null;
     }
@@ -67,7 +78,7 @@ class AppointmentFlow
                 else {
                     $next = self::current($ap);
                     Notify::hr("قرار تعيين {$c->name} بانتظار اعتماد {$next->role_ar}", 'Appointment of '.($c->name_en ?: $c->name)." awaits {$next->role_en}", 'approvals');
-                    if ($next->approver_id) Notify::user($next->approver_id, "قرار تعيين {$c->name} بانتظار اعتمادك", 'Appointment of '.($c->name_en ?: $c->name).' awaits your approval', 'approvals');
+                    self::notifyCurrent($ap, $c);
                 }
             } else {
                 $c->update(['stage' => 'rejected', 'stage_at' => now()->toDateString(), 'reject_reason' => trim($note)]);

@@ -32,16 +32,16 @@ class CvScreening
         $q = Candidate::query()->with(['jobOpening.department', 'jobOpening.location', 'review', 'cv']);
         if (! empty($f['job'])) $q->where('job_opening_id', (int) $f['job']);
         if (! empty($f['dept'])) $q->whereHas('jobOpening', fn ($j) => $j->where('department_id', (int) $f['dept']));
-        if ($m = trim((string) ($f['major'] ?? ''))) $q->whereRaw('education::text ilike ?', ['%'.$m.'%']);
+        if ($m = trim((string) ($f['major'] ?? ''))) $q->whereRaw('education::text ilike ?', [\App\Support\Like::of($m)]);
         if ($t = trim((string) ($f['q'] ?? ''))) {
-            $like = '%'.$t.'%';
+            $like = \App\Support\Like::of($t);
             $q->where(fn ($w) => $w->where('name', 'ilike', $like)->orWhere('name_en', 'ilike', $like)->orWhere('ref', 'ilike', $like)
                 ->orWhereRaw('experience::text ilike ?', [$like])->orWhereRaw('education::text ilike ?', [$like]));
         }
         if (isset($f['degree']) && $f['degree'] !== '' && $f['degree'] !== null) $q->where('degree_level', '>=', (int) $f['degree']);
         if (isset($f['years_min']) && $f['years_min'] !== '' && $f['years_min'] !== null) $q->where('years_exp', '>=', (int) $f['years_min']);
         if (isset($f['years_max']) && $f['years_max'] !== '' && $f['years_max'] !== null) $q->where('years_exp', '<=', (int) $f['years_max']);
-        if ($city = trim((string) ($f['city'] ?? ''))) $q->where(fn ($w) => $w->where('address', 'ilike', "%{$city}%")->orWhereHas('jobOpening.location', fn ($l) => $l->where('code', $city)));
+        if ($city = trim((string) ($f['city'] ?? ''))) $q->where(fn ($w) => $w->where('address', 'ilike', \App\Support\Like::of($city))->orWhereHas('jobOpening.location', fn ($l) => $l->where('code', $city)));
         if (! empty($f['english'])) $q->where('english', $f['english']);
         $stage = $f['stage'] ?? 'open';
         if ($stage === 'open') $q->whereNotIn('stage', ['hired', 'rejected']);

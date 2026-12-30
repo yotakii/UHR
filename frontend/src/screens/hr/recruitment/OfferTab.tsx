@@ -5,6 +5,7 @@ import { useMe } from '../../../lib/session'
 import { useIssueOffer, useRules, type CandFile, type OfferInput } from '../../../lib/candidates'
 import type { ApiError } from '../../../lib/api'
 import { Badge, Btn, Field, Panel, toast } from '../../../ui/kit'
+import { StepsPath } from '../../requests/parts'
 import { OfferDoc, Paper, SigBox } from '../../../ui/docs'
 import { ProtectedBlock } from '../../../ui/vault'
 
@@ -34,7 +35,8 @@ function OfferInner({ c, readOnly }: { c: CandFile; readOnly: boolean }) {
 
   if (c.offer && !editing) return <Paper code="F-29" company={undefined} subject={c.ref} title={L('عرض العمل الرسمي', 'Official job offer')}
     actions={!readOnly && !locked && c.offer.status !== 'accepted' ? <Btn size="sm" onClick={() => setEditing(true)}>{L('تعديل العرض', 'Edit offer')}</Btn> : undefined}>
-    <div className="mb-4">{c.offer.status === 'pending_approval' ? <Badge tone="brass">{L('بانتظار موافقة تجاوز الميزانية — لم يُرسل للمتقدم بعد', 'Awaiting over-budget approval — not sent to the applicant yet')}</Badge> : c.offer.status === 'sent' ? <Badge tone="info">{L('أُرسل — بانتظار رد المتقدم', 'Sent — awaiting response')}</Badge> : c.offer.status === 'accepted' ? <Badge tone="brand">{L('مقبول وموقّع', 'Accepted & signed')}</Badge> : c.offer.status === 'declined' ? <Badge tone="danger">{L('اعتذر المتقدم', 'Declined')}</Badge> : <Badge tone="warn">{L('طلب تعديل', 'Change requested')}</Badge>}
+    <div className="mb-4">{c.offer.status === 'pending_approval' ? <Badge tone="brass">{L('بانتظار اعتماد الإدارات — لم يُرسل للمتقدم بعد', 'Awaiting approval — not sent to the applicant yet')}</Badge> : c.offer.status === 'sent' ? <Badge tone="info">{L('أُرسل — بانتظار رد المتقدم', 'Sent — awaiting response')}</Badge> : c.offer.status === 'accepted' ? <Badge tone="brand">{L('مقبول وموقّع', 'Accepted & signed')}</Badge> : c.offer.status === 'declined' ? <Badge tone="danger">{L('اعتذر المتقدم', 'Declined')}</Badge> : <Badge tone="warn">{L('طلب تعديل', 'Change requested')}</Badge>}
+      {c.offer.status === 'pending_approval' && c.offer_approval && <div className="mt-2 rounded-lg border border-line px-3 py-2" data-noprint><StepsPath steps={c.offer_approval.steps} /><p className="text-[12px] text-ink-3 mt-1">{L('يصل العرض إلى المتقدم تلقائياً فور اكتمال الموافقات.', 'The offer reaches the applicant automatically once fully approved.')}</p></div>}
       {c.offer.note && <div className="mt-2 text-[13px] text-ink-2">{L('ملاحظة المتقدم:', 'Applicant note:')} {c.offer.note}</div>}</div>
     <OfferDoc c={person} offer={c.offer} jobTitle={c.job.title.ar} company={company} />
     <div className="grid sm:grid-cols-2 gap-4 mt-6"><SigBox label={L('عن الشركة — الموارد البشرية', 'For the company — HR')} name={L('الموارد البشرية', 'Human Resources')} at={c.offer.issued_at} />
@@ -48,10 +50,10 @@ function OfferInner({ c, readOnly }: { c: CandFile; readOnly: boolean }) {
   const mode = rules?.offer_budget ?? 'approval'
   const over = mode !== 'off' && (o.currency !== c.job.currency || total > c.job.salary_max)
   const noInterview = (rules?.offer_needs_interview ?? true) && (!c.interview || c.interview.recommendation === 'rejected')
-  const submit = () => issue.mutate({ ...o, budget_reason: over ? why : undefined }, { onSuccess: d => { setEditing(false); toast(d.offer?.status === 'pending_approval' ? L('العرض يتجاوز الميزانية — أُرسل للموافقة قبل وصوله للمتقدم', 'Over budget — sent for approval before reaching the applicant') : L('أُرسل عرض العمل للمتقدم', 'Offer sent to applicant')) }, onError: e => { if (!(e as ApiError).errors || !Object.keys((e as ApiError).errors).length) toast((e as ApiError).message) } })
+  const submit = () => issue.mutate({ ...o, budget_reason: over ? why : undefined }, { onSuccess: d => { setEditing(false); toast(d.offer?.status === 'pending_approval' ? L('أُرسل العرض للاعتماد — يصل للمتقدم بعد اكتمال الموافقات', 'Sent for approval — it reaches the applicant once approved') : L('أُرسل عرض العمل للمتقدم', 'Offer sent to applicant')) }, onError: e => { if (!(e as ApiError).errors || !Object.keys((e as ApiError).errors).length) toast((e as ApiError).message) } })
   return <Panel title={L('إعداد عرض العمل', 'Prepare job offer')} sub={<span className="ltr inline-block">F-29</span>}>
     {c.offer?.status === 'negotiation' && <div className="mb-4 text-[13px] bg-warn-soft text-warn rounded px-3 py-2">{L('طلب المتقدم', 'Applicant asked')}: {c.offer.note}</div>}
-    {c.offer?.status === 'returned' && <div className="mb-4 text-[13px] bg-danger-soft text-danger rounded px-3 py-2">{L('لم تتم الموافقة على تجاوز الميزانية — عدّل المبالغ أو المبرر وأعد الإرسال. السبب في سجل المتقدم.', 'The over-budget offer was not approved — adjust the amounts or justification and resend. The reason is in the applicant log.')}</div>}
+    {c.offer?.status === 'returned' && <div className="mb-4 text-[13px] bg-danger-soft text-danger rounded px-3 py-2">{L('لم يُعتمد العرض — عدّله وأعد إرساله للاعتماد.', 'The offer was not approved — adjust it and send it again.')}{(() => { const n = c.offer_approval?.steps.find(s => s.status === 'rejected')?.note; return n ? ` ${L('السبب', 'Reason')}: ${n}` : '' })()}</div>}
     {noInterview && <div className="mb-4 text-[13px] bg-warn-soft text-warn rounded px-3 py-2">{c.interview ? L('تقييم المقابلة F-25 «غير موصى به» — سياسة الشركة تمنع إصدار عرض.', 'The F-25 interview is “not recommended” — company policy blocks the offer.') : L('اعتمد تقييم المقابلة F-25 أولاً — سياسة الشركة لا تسمح بعرض دون مقابلة.', 'Save the F-25 interview first — company policy needs an interview before an offer.')}</div>}
     <div className="grid md:grid-cols-3 gap-4">
       <Field label={L('المسمى الوظيفي المعتمد', 'Approved title')} req error={err?.field('title')}><input className="field" value={o.title} onChange={e => setO({ ...o, title: e.target.value })} /></Field>
@@ -71,7 +73,7 @@ function OfferInner({ c, readOnly }: { c: CandFile; readOnly: boolean }) {
       <div className="text-[14px]">{L('الإجمالي الشهري', 'Monthly total')}: <span className={`font-bold num ${over ? 'text-danger' : ''}`}>{money(total, o.currency, lang)}</span>
         <span className="text-ink-3 text-[13px]"> — {L('ميزانية الشاغر حتى', 'job budget up to')} <span className="num">{money(c.job.salary_max, c.job.currency, lang)}</span> · {L('توقّع المتقدم', 'expected')} <span className="num">{money(c.salary, c.job.currency, lang)}</span></span></div>
       <div className="flex gap-2">{c.offer && <Btn onClick={() => setEditing(false)}>{L('إلغاء', 'Cancel')}</Btn>}
-        <Btn kind="primary" icon={issue.isPending ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} disabled={issue.isPending || noInterview || (over && mode === 'block')} onClick={submit}>{over && mode === 'approval' ? L('إرسال للموافقة', 'Send for approval') : L('إصدار العرض وإرساله', 'Issue and send offer')}</Btn></div>
+        <Btn kind="primary" icon={issue.isPending ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} disabled={issue.isPending || noInterview || (over && mode === 'block')} onClick={submit}>{(over && mode === 'approval') || (rules?.offer_approval ?? true) ? L('إرسال للاعتماد', 'Send for approval') : L('إصدار العرض وإرساله', 'Issue and send offer')}</Btn></div>
     </div>
   </Panel>
 }

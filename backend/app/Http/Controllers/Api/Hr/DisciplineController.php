@@ -35,7 +35,7 @@ class DisciplineController extends Controller
             ->when(($f['tab'] ?? 'open') === 'open', fn ($w) => $w->whereIn('status', DisciplineCase::OPEN))
             ->when(($f['tab'] ?? null) === 'decided', fn ($w) => $w->where('status', 'decided'))
             ->when($f['employee'] ?? null, fn ($w, $id) => $w->where('employee_id', $id))
-            ->when($f['q'] ?? null, fn ($w, $s) => $w->where(fn ($x) => $x->where('ref_no', 'ilike', "%{$s}%")->orWhereHas('employee', fn ($e) => $e->where('name', 'ilike', "%{$s}%")->orWhere('name_en', 'ilike', "%{$s}%")->orWhere('code', 'ilike', "%{$s}%"))));
+            ->when($f['q'] ?? null, fn ($w, $s) => $w->where(fn ($x) => $x->where('ref_no', 'ilike', \App\Support\Like::of($s))->orWhereHas('employee', fn ($e) => $e->where('name', 'ilike', \App\Support\Like::of($s))->orWhere('name_en', 'ilike', \App\Support\Like::of($s))->orWhere('code', 'ilike', \App\Support\Like::of($s)))));
         $rows = $q->orderByRaw("case when status in ('open','investigated','pending_gm') then 0 else 1 end")->orderBy('deadline')->latest('id')->limit(500)->get();
         $all = Perm::scope($u, 'discipline') === 'all';
         $base = DisciplineCase::whereIn('employee_id', Directory::scoped($u, 'discipline')->select('id'));

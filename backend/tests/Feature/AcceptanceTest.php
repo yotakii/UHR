@@ -87,7 +87,14 @@ class AcceptanceTest extends TestCase
         $this->putJson("/api/hr/candidates/{$cand->id}/offer", $offer)->assertStatus(403)->assertJsonPath('code', 'salary_locked');
         $this->unlockSalaries(false);
         \App\Support\Tenant::run($cand->company_id, fn () => \App\Support\Settings::put('rules', ['offer_budget' => 'off'] + (\App\Support\Settings::get('rules') ?? [])));
-        $this->putJson("/api/hr/candidates/{$cand->id}/offer", $offer)->assertOk()->assertJsonPath('data.offer.status', 'sent');
+        $this->putJson("/api/hr/candidates/{$cand->id}/offer", $offer)->assertOk()->assertJsonPath('data.offer.status', 'pending_approval');
+        // اعتماد العرض: المالية ثم المدير العام ← يُرسل للمتقدم تلقائياً (تقرير العميل 1.12)
+        foreach (['basel.atassi@uniqueness.sy', 'hani.samman@uniqueness.sy'] as $who) {
+            $this->login($who);
+            $row = collect($this->getJson('/api/me/approvals')->json('data'))->firstWhere('kind', 'offer_budget');
+            $this->postJson("/api/me/approvals/{$row['step_id']}", ['decision' => 'approve'])->assertOk();
+        }
+        $this->assertSame('sent', $cand->refresh()->offer->status);
 
         // 4) المتقدمة تقبل العرض وتوقّعه من بوابتها بنفس كلمة مرورها
         $this->login('rana.sayed@mail.sy', 'Rana2026pw');

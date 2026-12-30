@@ -150,6 +150,8 @@ reference/           demo v26 + its source + extracted bundle (see §8) — read
 | 30-pre Trial accounts (before the website): platform «الحسابات التجريبية» — create a company with a trial length + optional sample data, banner «باقٍ N يوماً», reminders, view-only then locked (data kept), extend / convert / lock / resend link, usage counts only | 📦 delivered |
 | 30-pre2 UHR TALENT client notes (Dec 6): contacts blocked in intro texts (phones/emails/links/apps, also numbers in words), email confirmation for talent accounts (+ purge of unconfirmed), full English CV (bilingual skills/languages/majors + *_en fields), employer/institute licence file required, reference number `REG-YYYY-NNNNN` + public tracking `/talent/track` with review / info request / reply | 📦 delivered |
 
+| Client test report V.01 (Dec 28, 39 notes) — batch 1: approvals path, F-31 visibility, offer approval, password policy, all 17 exit notes ; batch 2 (Dec 30): tasks, KPIs and points (batch 3 = the remaining general notes) | 📦 delivered |
+
 **Task 03 delivered:**
 - Landing page: hero texts from settings, 3 cards, login card with show-password.
 - «نسيت كلمة المرور؟» → `#/forgot` and `#/reset?token&email` (bilingual email via `App\Notifications\ResetPasswordNotice` + `resources/views/mail/reset.blade.php`).
@@ -722,6 +724,24 @@ reference/           demo v26 + its source + extracted bundle (see §8) — read
 - Completeness breakdown: `Passport::parts()` (personal 20 = 4 × name/phone/governorate/dob/headline, education 20, experience or projects 15, skills 5 each up to 15, languages 10, preferences roles+contracts 10, about ≥ 40 chars 10) → row `completeness_parts`; `CompletenessList` on the review step and under the progress bar.
 - Delete reason: platform setting `talent.delete_reasons` [{key, ar, en}] (editor on `/platform/talent?tab=settings`, 2–12 items, `other` required); `DELETE /api/me/talent` needs `reason` (+ `note` ≥ 5 for other); audit `talent.deleted` after {reason, note}; platform `GET /talent` returns `deletions` (90 days: counts per reason + latest notes). Delete route throttle has its own key (`throttle:10,1,talent-delete`) — plain `throttle:x,1` routes share one counter per user.
 - Tests: TalentNotesTest (7), TalentTest updated.
+
+**Client test report V.01, batch 1 (Dec 28) — notes 1.2, 1.3, 1.8, 1.9, 1.10, 1.12, 2.1–2.17:**
+- Migration `2026_12_28_000001_client_report_v1`: request_steps `transferred_from/by`, `transfer_note`; appointment_approvals `role_key`, `deputy_id`; offer_approvals `over_budget`, `reason` nullable; chain `offer` (finance → ceo) for every company.
+- `Workflow`: `managerOf()` = direct manager with an active account, else the department head (setting `workflow.no_manager` head|skip, `PUT /api/hr/admin/chains-no-manager`); changing an employee's manager/department re-routes pending manager steps (`rerouteFor`, `Employee::booted`; `rerouteStale` hourly); HR/admin transfer a stuck step with a reason (`GET|POST /api/hr/approvals/steps/{id}/targets|transfer`, `StepsPath` button).
+- F-31: a level without a named user is visible to every holder of its role; the sidebar badge counts from the same source as the page. `Model::shouldBeStrict` only in local/testing.
+- Offers: rule `offer_approval` (default true) → status `pending_approval` until the `offer` chain (+ `offer_budget` levels when over budget) approves, then sent automatically.
+- `accounts.pw_enforce` (default true): a current password that breaks the policy must be changed at sign-in. TestDataSeeder turns it off (dev accounts use 123456).
+- Exit policy keys: `interview_days_before` 1, `interview_min_answers` 5, `separate_signing` true, `inform_resignation` all, `inform_termination` none, `certificate_after_close` true. Death: past date, no rehire/interview/leaver signature. `POST /hr/offboarding/{id}/cancel`, `/handover/absent`; `sign_handover` tells the UI which roles may sign; F-07 sections signed only by their role (HR stands in when nobody holds it); amounts carry a currency and the settlement converts everything to the salary currency (`fx`, `rate_missing` blocks closing). Report covers terminations; `/me/exit` returns `leaving`.
+- `App\Support\Like::of()` escapes `% _ \` — use it in every `ilike` search.
+- Tests: `ClientReportTest`; `phpunit.xml` sets `BCRYPT_ROUNDS=4`.
+
+**Client test report V.01, batch 2 (Dec 30) — notes 1.13, 3.1–3.6 (tasks, KPIs, points):**
+- Migration `2026_12_30_000001`: work_tasks `group_id` (uuid), `late`, `points_base`; backfills `point_logs.source` (referral|task|kpi|review|award|praise|store; null = other).
+- Setting `points` += `self_tasks` managers|everyone|none (default managers = holders of tasks,create), `self_points` false, `due_required` true, `about` {priority: {ar, en}} = when a priority is used and why it earns its points. Page `/hr/settings/tasks` (`screens/hr/TaskPolicySettings.tsx`); the old modal is gone. Everyone reads it through «كيف تُحسب النقاط؟» (`screens/work/points.tsx`: `PolicyText`, `PolicyModal`, `Assignees`, `POINT_SOURCES`).
+- Lateness = the day the employee submitted (`submitted_at`), not the approval day; late points are floored; the task and the points log say «N من M».
+- `POST /api/work/tasks` takes `employee_ids` (all-or-nothing, one task row per employee sharing `group_id`; response `count`); `PUT` with `apply_group` edits every open copy. Row `group` hides colleagues' status from assignees.
+- `GET /api/me/rewards` → `log[].source`, `sources` (totals per source).
+- Tests: WorkTest (4).
 
 **Lessons from the test-notes file (Nov 5) — apply them to every new screen:** two-step confirmation for anything that sends a request (84); no money amount anywhere before identity verification, including print and chat (82); every value policy-driven with a settings screen and defaults (25, 64, 70); per-branch time zone for «today» (80); search real records, not page names (51); say where things appear and link to them (26, 27); Enter/Esc behave as expected and every panel/settings page has a close button (43, 45); careful formal Arabic wording and spelling (02, 42); company data isolation tested (77).
 

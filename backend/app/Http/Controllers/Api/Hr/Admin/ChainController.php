@@ -24,7 +24,7 @@ class ChainController extends Controller
         'leave' => ['الإجازات', 'Leave'], 'justification' => ['تبرير الغياب والتأخير', 'Justifications'], 'overtime' => ['التكليف بالإضافي F-04', 'Overtime assignment F-04'],
         'service' => ['طلبات الخدمات والشهادات', 'Services & certificates'], 'advance' => ['السلفة', 'Salary advance'], 'internal' => ['الترشيح الداخلي F-27', 'Internal application F-27'],
         'resignation' => ['الاستقالة F-02', 'Resignation F-02'], 'termination' => ['إنهاء العقد F-03', 'Termination F-03'], 'penalty' => ['الجزاءات الأشد', 'Higher penalties'],
-        'appointment' => ['قرار التعيين F-31', 'Appointment decision F-31'], 'salary_access' => ['إذن الاطلاع على الرواتب', 'Salary data access'], 'offer_budget' => ['عرض عمل يتجاوز الميزانية', 'Job offer over budget'],
+        'appointment' => ['قرار التعيين F-31', 'Appointment decision F-31'], 'salary_access' => ['إذن الاطلاع على الرواتب', 'Salary data access'], 'offer' => ['اعتماد عرض العمل F-29', 'Job offer F-29'], 'offer_budget' => ['عرض عمل يتجاوز الميزانية', 'Job offer over budget'],
         'mission' => ['المهمات ذات الأثر المالي والسفر', 'Missions with a pay effect & travel'], 'bonus' => ['المكافآت', 'Bonuses'],
         'contract_exception' => ['قرار عقد مخالف للسياسة (استثناء)', 'Contract decision outside the policy (exception)'],
         'mission_amend' => ['فرق تكلفة تمديد مهمة معتمدة', 'Cost increase of an approved mission'], 'work_invite' => ['دعوة عمل ضمن مهمة', 'Work invitation within a mission'],
@@ -33,7 +33,7 @@ class ChainController extends Controller
         'quote_choice' => ['اختيار عرض تدريب خارجي', 'External training quote choice'],
     ];
     /** المسارات التي لا ترتبط بموظف (لا مستوى «المدير المباشر») */
-    public const NO_MANAGER = ['appointment', 'salary_access', 'offer_budget', 'td_plan', 'td_plan_change', 'engagement', 'engagement_high', 'quote_choice'];
+    public const NO_MANAGER = ['appointment', 'salary_access', 'offer', 'offer_budget', 'td_plan', 'td_plan_change', 'engagement', 'engagement_high', 'quote_choice'];
 
     /** النوع الأساسي لسلسلة فرعية: mission:MT-30 أو bonus_high ← mission / bonus */
     public static function base(string $type): ?string
@@ -60,6 +60,7 @@ class ChainController extends Controller
                 return ['type' => $k, 'base' => $b, 'variant' => (bool) $sub, 'ar' => $t[0].$suffix[0], 'en' => $t[1].$suffix[1], 'manager_allowed' => ! in_array($b, self::NO_MANAGER, true),
                     'levels' => array_map(fn ($lv) => $lv + ['user' => $name($lv['user_id'] ?? null), 'deputy' => $name($lv['deputy_id'] ?? null)], $chains->get($k)?->levels ?? Workflow::chain($k))];
             })->values(),
+            'no_manager' => \App\Support\Settings::merged('workflow')['no_manager'],
             'rules' => (object) (\App\Support\Settings::get('chain_rules') ?? []),
             'subtypes' => ['mission' => \App\Services\Codes\Codes::items('mission_types')],
             'roles' => collect(self::LEVEL_ROLES)->map(fn ($r) => ['key' => $r, 'ar' => $r === 'manager' ? 'المدير المباشر' : ($roles[$r]->name_ar ?? $r), 'en' => $r === 'manager' ? 'Direct manager' : ($roles[$r]->name_en ?? $r)])->values(),
@@ -89,6 +90,16 @@ class ChainController extends Controller
         $c->levels = $levels;
         $c->save();
         Audit::record('settings.chain', $c, ['levels' => $before], ['levels' => $levels]);
+        return $this->index();
+    }
+
+    /** موظف بلا مدير مباشر (تقرير العميل 1.3): رئيس الإدارة، أو تخطي المستوى */
+    public function noManager(Request $request): JsonResponse
+    {
+        $v = $request->validate(['no_manager' => ['required', 'in:head,skip']]);
+        $before = \App\Support\Settings::merged('workflow');
+        \App\Support\Settings::put('workflow', $v);
+        Audit::record('settings.workflow', null, $before, $v);
         return $this->index();
     }
 

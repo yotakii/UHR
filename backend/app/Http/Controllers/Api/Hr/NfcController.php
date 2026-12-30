@@ -38,7 +38,7 @@ class NfcController extends Controller
             ->when($scope !== null, fn ($w) => $w->where(fn ($x) => $x->whereIn('employee_id', $scope)->orWhereNull('employee_id')))
             ->when(($f['decision'] ?? null) === 'pending', fn ($w) => $w->where('review', 'pending'), fn ($w) => $w->when($f['decision'] ?? null, fn ($x, $v) => $x->where('decision', $v)))
             ->when($f['reason'] ?? null, fn ($w, $v) => $w->where('reason', $v))->when($f['branch'] ?? null, fn ($w, $v) => $w->where('location_id', $v))->when($f['device'] ?? null, fn ($w, $v) => $w->where('device_id', $v))
-            ->when($f['q'] ?? null, fn ($w, $v) => $w->where(fn ($x) => $x->where('identifier', 'ilike', "%{$v}%")->orWhereHas('employee', fn ($e) => $e->where('name', 'ilike', "%{$v}%")->orWhere('name_en', 'ilike', "%{$v}%")->orWhere('code', 'ilike', "%{$v}%"))));
+            ->when($f['q'] ?? null, fn ($w, $v) => $w->where(fn ($x) => $x->where('identifier', 'ilike', \App\Support\Like::of($v))->orWhereHas('employee', fn ($e) => $e->where('name', 'ilike', \App\Support\Like::of($v))->orWhere('name_en', 'ilike', \App\Support\Like::of($v))->orWhere('code', 'ilike', \App\Support\Like::of($v)))));
         $counts = (clone $q)->reorder()->selectRaw('decision, count(*) n')->groupBy('decision')->pluck('n', 'decision')->map(fn ($n) => (int) $n);
         $page = (int) ($f['page'] ?? 1);
         $total = (clone $q)->count();

@@ -109,7 +109,7 @@ class SpaceController extends Controller
     {
         $q = trim((string) $r->query('q', '')); $me = $r->user()->employee_id;
         $rows = \App\Models\Employee::current()->with('department')->when($me, fn ($w) => $w->whereKeyNot($me))
-            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('name', 'ilike', "%$q%")->orWhere('name_en', 'ilike', "%$q%")->orWhere('code', 'ilike', "%$q%")->orWhere('title_ar', 'ilike', "%$q%")))
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('name', 'ilike', \App\Support\Like::of($q))->orWhere('name_en', 'ilike', \App\Support\Like::of($q))->orWhere('code', 'ilike', \App\Support\Like::of($q))->orWhere('title_ar', 'ilike', \App\Support\Like::of($q))))
             ->orderBy('name')->limit(10)->get();
         return response()->json(['data' => $rows->map(fn ($e) => ['id' => $e->id, 'name' => ['ar' => $e->name, 'en' => $e->name_en ?: $e->name], 'title' => ['ar' => $e->title_ar, 'en' => $e->title_en],
             'dept' => ['ar' => $e->department?->name_ar, 'en' => $e->department?->name_en], 'gender' => $e->gender])]);

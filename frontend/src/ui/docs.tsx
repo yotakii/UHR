@@ -50,12 +50,12 @@ export function Paper({ code, title, sub, children, actions, company, subject }:
   </div>
 }
 
-export function SigBox({ label, name, sig, at }: { label: string; name?: string; sig?: string; at?: string }) {
+export function SigBox({ label, name, sig, at, state }: { label: string; name?: string; sig?: string; at?: string; state?: { text: string; tone: 'ok' | 'danger' | 'muted' } }) {
   const lang = useLang(); const L = useL()
   return <div className="border border-line rounded-md p-3 min-h-[120px] flex flex-col">
     <div className="text-[12px] text-ink-3">{label}</div>
     {name && <div className="text-[14px] font-medium">{name}</div>}
-    <div className="flex-1 grid place-items-center">{sig ? <img src={sig} alt="" className="max-h-16 bg-white rounded p-1" /> : <span className="text-[12px] text-ink-3">{L('لم يُوقّع بعد', 'Not signed yet')}</span>}</div>
+    <div className="flex-1 grid place-items-center">{sig ? <img src={sig} alt="" className="max-h-16 bg-white rounded p-1" /> : state ? <span className={`text-[13px] font-semibold ${state.tone === 'danger' ? 'text-danger' : state.tone === 'ok' ? 'text-brand' : 'text-ink-3'}`}>{state.text}</span> : <span className="text-[12px] text-ink-3">{L('لم يُوقّع بعد', 'Not signed yet')}</span>}</div>
     {at && <div className="text-[11px] text-ink-3 num">{fmtDateTime(at, lang)}</div>}
   </div>
 }

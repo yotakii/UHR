@@ -40,7 +40,8 @@ class MyRewardsController extends Controller
             'stages' => Settings::rule('referral_stages'), 'hard_to_fill_x' => (int) Settings::rule('hard_to_fill_x'),
             'rewards' => Reward::where('active', true)->orderBy('cost')->get()->map(fn ($w) => Rewards::rewardRow($w)),
             'redemptions' => Redemption::with(['employee', 'reward'])->where('employee_id', $e->id)->latest('id')->limit(30)->get()->map(fn ($r) => Rewards::redemptionRow($r)),
-            'log' => PointLog::where('employee_id', $e->id)->latest('at')->limit(30)->get()->map(fn ($l) => ['points' => (int) $l->points, 'reason' => ['ar' => $l->reason_ar, 'en' => $l->reason_en], 'at' => $l->at?->toIso8601String()]),
+            'sources' => PointLog::where('employee_id', $e->id)->groupBy('source')->selectRaw('source, sum(points) as total')->toBase()->get()->map(fn ($s) => ['source' => $s->source ?: 'other', 'points' => (int) $s->total])->sortByDesc('points')->values(),
+            'log' => PointLog::where('employee_id', $e->id)->latest('at')->latest('id')->limit(100)->get()->map(fn ($l) => ['points' => (int) $l->points, 'source' => $l->source ?: 'other', 'reason' => ['ar' => $l->reason_ar, 'en' => $l->reason_en], 'at' => $l->at?->toIso8601String()]),
             'referrals' => $mine->values()->map(fn ($r) => Rewards::referralRow($r))]);
     }
 

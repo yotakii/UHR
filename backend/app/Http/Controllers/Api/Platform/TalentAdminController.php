@@ -21,12 +21,12 @@ class TalentAdminController extends Controller
         $status = $f['status'] ?? 'pending';
         $q = trim((string) ($f['q'] ?? ''));
         $reqs = TalentPremiumRequest::with(['profile.user', 'decider.employee'])->when($status !== 'all', fn ($x) => $x->where('status', $status))
-            ->when($q !== '', fn ($x) => $x->where(fn ($w) => $w->where('reference', 'ilike', "%{$q}%")->orWhereHas('profile', fn ($p) => $p->where('name', 'ilike', "%{$q}%")->orWhere('name_en', 'ilike', "%{$q}%")->orWhere('phone', 'ilike', "%{$q}%"))
-                ->orWhereHas('user', fn ($u) => $u->where('email', 'ilike', "%{$q}%"))))
+            ->when($q !== '', fn ($x) => $x->where(fn ($w) => $w->where('reference', 'ilike', \App\Support\Like::of($q))->orWhereHas('profile', fn ($p) => $p->where('name', 'ilike', \App\Support\Like::of($q))->orWhere('name_en', 'ilike', \App\Support\Like::of($q))->orWhere('phone', 'ilike', \App\Support\Like::of($q)))
+                ->orWhereHas('user', fn ($u) => $u->where('email', 'ilike', \App\Support\Like::of($q)))))
             ->latest('id')->limit(300)->get();
         // الملفات: المميّزون أولاً ثم الأحدث تحديثاً
-        $profiles = TalentProfile::with('user')->when($q !== '', fn ($x) => $x->where(fn ($w) => $w->where('name', 'ilike', "%{$q}%")->orWhere('name_en', 'ilike', "%{$q}%")
-                ->orWhereHas('user', fn ($u) => $u->where('email', 'ilike', "%{$q}%"))))
+        $profiles = TalentProfile::with('user')->when($q !== '', fn ($x) => $x->where(fn ($w) => $w->where('name', 'ilike', \App\Support\Like::of($q))->orWhere('name_en', 'ilike', \App\Support\Like::of($q))
+                ->orWhereHas('user', fn ($u) => $u->where('email', 'ilike', \App\Support\Like::of($q)))))
             ->orderByRaw('(premium_until is not null and premium_until > now()) desc')->latest('updated_at')->limit(300)->get();
         $month = now()->startOfMonth();
         return response()->json(['data' => [
@@ -74,7 +74,7 @@ class TalentAdminController extends Controller
         $rows = \App\Models\TalentEmployerRequest::with('company')
             ->when($s === 'open', fn ($x) => $x->whereIn('status', \App\Models\TalentEmployerRequest::OPEN))
             ->when(! in_array($s, ['open', 'all'], true), fn ($x) => $x->where('status', $s))
-            ->when($q !== '', fn ($x) => $x->where(fn ($w) => $w->where('ref', 'ilike', "%{$q}%")->orWhere('name_ar', 'ilike', "%{$q}%")->orWhere('name_en', 'ilike', "%{$q}%")->orWhere('email', 'ilike', "%{$q}%")))
+            ->when($q !== '', fn ($x) => $x->where(fn ($w) => $w->where('ref', 'ilike', \App\Support\Like::of($q))->orWhere('name_ar', 'ilike', \App\Support\Like::of($q))->orWhere('name_en', 'ilike', \App\Support\Like::of($q))->orWhere('email', 'ilike', \App\Support\Like::of($q))))
             ->latest('id')->limit(300)->get();
         return response()->json(['data' => $rows->map(fn ($r) => \App\Services\Talent\Employers::row($r))->values(),
             'pending' => \App\Models\TalentEmployerRequest::whereIn('status', ['pending', 'reviewing'])->count()]);

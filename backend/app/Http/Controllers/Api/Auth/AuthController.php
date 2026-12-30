@@ -77,6 +77,7 @@ class AuthController extends Controller
             return response()->json(['message' => L::t('هذا الحساب موقوف. راجع الموارد البشرية.', 'This account is disabled. Please contact HR.'), 'code' => 'blocked'], 403);
         }
 
+        if (! $user->must_change_password && \App\Support\PasswordPolicy::weak($data['password'], $user->company_id)) $user->must_change_password = true;
         $user->forceFill(['failed_logins' => 0, 'locked_until' => null, 'last_login_at' => now(), 'activated_at' => $user->activated_at ?? now()])->save();
         Auth::login($user, (bool) ($data['remember'] ?? false));   // تطبيق الجوال: يبقى مسجّلاً حتى يخرج بنفسه
         $request->session()->regenerate();

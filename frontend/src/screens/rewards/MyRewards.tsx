@@ -7,9 +7,11 @@ import { Badge, Btn, Empty, Field, Modal, Panel, Seg, SignaturePad, toast } from
 import { CountUp } from '../../ui/viz'
 import { DecisionDialog } from '../../ui/decision'
 import { StepsPath } from '../requests/parts'
+import { POINT_SOURCES, PolicyModal } from '../work/points'
 import { LeaveStatus } from '../hr/employees/EmployeeFile'
 import { Leaderboard, RedemptionBadge, ReferralBadge, rewardIcon, stagesText } from './parts'
 
+const srcLabel = (s: string): [string, string] => { const x = POINT_SOURCES[s] ?? POINT_SOURCES.other; return [x[0], x[1]] }
 const copy = (text: string, done: () => void) => { navigator.clipboard?.writeText(text).then(done, done) }
 
 /** بوابة الموظف — «المكافآت» (MyRewards في الديمو): الرصيد، مشاركة الشواغر، المتصدرون، المتجر، و«ترشيح نفسي» F-27 */
@@ -19,6 +21,7 @@ export function MyRewards() {
   const iq = useMyInternal(); const im = iq.data
   const share = useShare(); const redeem = useRedeem()
   const [internal, setInternal] = useState<InternalJob | null>(null)
+  const [src, setSrc] = useState(''); const [how, setHow] = useState(false)
   if (!d) return <div className="max-w-[1200px] mx-auto" />
   const err = (e: unknown, f: string) => toast(e instanceof ApiError ? e.message : f)
   const internalOf = (jobId: number) => im?.jobs.find(j => j.id === jobId)
@@ -54,9 +57,13 @@ export function MyRewards() {
     <div className="grid lg:grid-cols-2 gap-5">
       <Panel title={L('إحالاتي', 'My referrals')} pad={false}>{d.referrals.length === 0 ? <Empty title={L('لم تشارك رابطاً بعد', 'No links shared yet')} /> : <ul className="divide-y divide-line-2">{d.referrals.map(r =>
         <li key={r.id} className="px-5 py-3 flex flex-wrap items-center gap-2 justify-between"><div className="min-w-0"><div className="font-medium">{r.job ? bi(r.job.title, lang) : '—'}</div><div className="text-[12px] text-ink-3">{r.candidate ? bi(r.candidate.name, lang) : L('لم يتقدّم أحد بعد', 'Nobody applied yet')} · <span className="num">{r.clicks}</span> {L('زيارة', 'visits')}</div></div><ReferralBadge s={r.status} awarded={r.awarded} /></li>)}</ul>}</Panel>
-      <Panel title={<span className="flex items-center gap-2"><History size={16} className="text-brand" />{L('سجل النقاط', 'Points log')}</span>} pad={false}>{d.log.length === 0 ? <Empty title={L('لا حركات بعد', 'No movements yet')} /> : <ul className="divide-y divide-line-2">{d.log.map((l, i) =>
-        <li key={i} className="px-5 py-2.5 flex items-center gap-3 text-[13px]"><span className={`font-bold num w-14 shrink-0 ${l.points >= 0 ? 'text-brand' : 'text-danger'}`}>{l.points > 0 ? '+' : ''}{l.points}</span><span className="flex-1 min-w-0">{bi(l.reason, lang)}</span><span className="text-ink-3 num text-[12px]">{fmtDate(l.at, lang)}</span></li>)}</ul>}</Panel>
+      <Panel title={<span className="flex items-center gap-2"><History size={16} className="text-brand" />{L('سجل النقاط', 'Points log')}</span>} pad={false} action={<Btn size="sm" onClick={() => setHow(true)}>{L('كيف تُحسب النقاط؟', 'How points work')}</Btn>}>{d.log.length === 0 ? <Empty title={L('لا حركات بعد', 'No movements yet')} /> : <>
+        <div className="px-5 py-3 flex flex-wrap gap-1.5 border-b border-line-2">{[{ source: '', points: d.points }, ...d.sources].map(s => <button key={s.source} aria-pressed={src === s.source} onClick={() => setSrc(s.source)}
+          className={`rounded-full border px-3 py-1 text-[12.5px] ${src === s.source ? 'border-brand bg-brand-soft font-semibold' : 'border-line text-ink-2'}`}>{s.source ? L(...srcLabel(s.source)) : L('الكل', 'All')} <span className="num ltr inline-block">{s.source && s.points > 0 ? '+' : ''}{s.points}</span></button>)}</div>
+        <ul className="divide-y divide-line-2">{d.log.filter(l => !src || l.source === src).map((l, i) =>
+        <li key={i} className="px-5 py-2.5 flex items-center gap-3 text-[13px]"><span className={`font-bold num w-14 shrink-0 ${l.points >= 0 ? 'text-brand' : 'text-danger'}`}>{l.points > 0 ? '+' : ''}{l.points}</span><span className="flex-1 min-w-0"><Badge tone={(POINT_SOURCES[l.source] ?? POINT_SOURCES.other)[2]}>{L(...srcLabel(l.source))}</Badge><span className="block mt-1">{bi(l.reason, lang)}</span></span><span className="text-ink-3 num text-[12px]">{fmtDate(l.at, lang)}</span></li>)}</ul></>}</Panel>
     </div>
+    {how && <PolicyModal onClose={() => setHow(false)} />}
     {internal && im && <InternalModal job={internal} im={im} onClose={() => setInternal(null)} />}
   </div>
 }

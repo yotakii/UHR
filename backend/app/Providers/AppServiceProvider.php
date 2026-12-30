@@ -20,7 +20,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         // تطوير صارم: كشف lazy loading والحقول غير المعرّفة مبكراً
-        Model::shouldBeStrict(! $this->app->isProduction());
+        // خارج التطوير والاختبارات (خادم التجربة staging أيضاً) لا يُسقط الطلب بسبب علاقة لم تُحمّل مسبقاً — كان ذلك يُخفي قرارات «اعتماداتي» (1.8)
+        Model::shouldBeStrict($this->app->environment('local', 'testing'));
         // الترحيلات القديمة تستدعي كود الخدمات الحالي على مخطط لم تُضف إليه بعدُ أعمدة الترحيلات اللاحقة
         // (يظهر عند ترقية قاعدة قائمة بعدة دفعات معاً) ← عمود غير موجود يُقرأ null أثناء migrate فقط
         if ($this->app->runningInConsole() && str_starts_with((string) ($_SERVER['argv'][1] ?? ''), 'migrate')) Model::preventAccessingMissingAttributes(false);

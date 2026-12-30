@@ -28,7 +28,7 @@ class EngagementTest extends TestCase
     /** ضوابط العرض (15b) تُختبر في RecruitmentNotesTest — هنا تُعطَّل لأن الاختبار يخص مساراً آخر */
     private function offerRulesOff(): void
     {
-        \App\Support\Tenant::run(\App\Models\Company::where('slug', 'uniqueness')->value('id'), fn () => \App\Support\Settings::put('rules', ['offer_budget' => 'off', 'offer_needs_interview' => false] + (\App\Support\Settings::get('rules') ?? [])));
+        \App\Support\Tenant::run(\App\Models\Company::where('slug', 'uniqueness')->value('id'), fn () => \App\Support\Settings::put('rules', ['offer_budget' => 'off', 'offer_approval' => false, 'offer_needs_interview' => false] + (\App\Support\Settings::get('rules') ?? [])));
     }
 
     protected function setUp(): void

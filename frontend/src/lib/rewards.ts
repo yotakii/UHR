@@ -23,7 +23,7 @@ export interface ReferralsHr {
 export interface ShareJob { id: number; code: string; title: Bi; dept: Bi | null; hard_to_fill: boolean; referral: { code: string; link: string; clicks: number; status: string } | null }
 export interface MyRewards {
   points: number; lifetime: number; jobs: ShareJob[]; leaderboard: Leader[]; stages: number[]; hard_to_fill_x: number; rewards: Reward[]; redemptions: Redemption[]
-  log: { points: number; reason: Bi; at: string }[]; referrals: ReferralLink[]
+  log: { points: number; source: string; reason: Bi; at: string }[]; sources: { source: string; points: number }[]; referrals: ReferralLink[]
 }
 export interface InternalJob { id: number; code: string; title: Bi; dept: Bi | null; visibility: string; hard_to_fill: boolean; own_dept: boolean; application: { id: number; status: string } | null }
 export interface InternalOffer { status: 'sent' | 'accepted' | 'declined' | 'negotiation'; title: string | null; total: number; currency: 'USD' | 'SYP'; start_date: string | null; stage: string }

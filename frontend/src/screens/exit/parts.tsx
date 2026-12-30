@@ -16,12 +16,12 @@ export function ExitBadge({ s, kind }: { s: ExitStatus; kind?: 'resignation' | '
   return <Badge tone={EXIT_TONE[s]}>{t[s]}</Badge>
 }
 
-export const signedBy = (s: Signed | null | undefined, lang: 'ar' | 'en') => s ? `${lang === 'ar' ? s.by : s.by_en} · ${fmtDateTime(s.at, lang)}` : null
+export const signedBy = (s: Signed | null | undefined, lang: 'ar' | 'en') => s?.absent ? `${lang === 'ar' ? 'تعذّر التوقيع' : 'Could not sign'} (${s.note}) — ${lang === 'ar' ? s.by : s.by_en} · ${fmtDateTime(s.at, lang)}` : s ? `${lang === 'ar' ? s.by : s.by_en} · ${fmtDateTime(s.at, lang)}` : null
 const label = (list: Item[], k: string, lang: 'ar' | 'en') => { const x = list.find(i => i.key === k); return x ? (lang === 'ar' ? x.ar : x.en) : k }
 
 /** F-05 تسليم المهام: الجدول والتواقيع بالترتيب، وأزرار التوقيع لمن يخصّه */
-export function HandoverPanel({ r, canEdit, colleagues, onSave, sign, signAs }: { r: ExitFull; canEdit: boolean; colleagues: (Bi & { id: number; code: string })[]
-  onSave: (v: { receiver_id: number; tasks: Task[] }) => Promise<unknown>; sign: (as: string) => Promise<unknown>; signAs: string[] }) {
+export function HandoverPanel({ r, canEdit, colleagues, onSave, sign, onAbsent }: { r: ExitFull; canEdit: boolean; colleagues: (Bi & { id: number; code: string })[]
+  onSave: (v: { receiver_id: number; tasks: Task[] }) => Promise<unknown>; sign: (as: string) => Promise<unknown>; onAbsent?: () => void }) {
   const L = useL(); const lang = useLang()
   const h = r.handover
   const [edit, setEdit] = useState(false)
@@ -29,6 +29,8 @@ export function HandoverPanel({ r, canEdit, colleagues, onSave, sign, signAs }: 
   const chain: [string, string, Signed | null | undefined][] = [['employee', L('تعهد المسلِّم', 'Handing-over pledge'), h?.employee], ['receiver', L('إقرار المستلم', 'Receiver’s acknowledgement'), h?.receiver_signed],
     ['manager', L('مصادقة المدير', 'Manager approval'), h?.manager], ['hr', L('مصادقة الموارد البشرية', 'HR approval'), h?.hr]]
   const next = chain.find(c => !c[2])?.[0]
+  // من يستطيع التوقيع: من الخادم (1.9 / 2.15) — المستلم والمدير وHR من أي شاشة يفتحها
+  const wait: Record<string, string> = { employee: bi(r.employee!.name, lang), receiver: h?.receiver ? bi(h.receiver, lang) : '', manager: r.manager ? bi(r.manager, lang) : L('الموارد البشرية (لا مدير مباشراً)', 'HR (no direct manager)'), hr: L('الموارد البشرية', 'HR') }
   const signed = !!h?.employee
   return <Panel title={L('تسليم المهام', 'Handover of duties')} sub="HR.01-03-F-05" action={canEdit && r.status === 'clearance' && <Btn size="sm" onClick={() => setEdit(true)}>{h?.tasks.length ? L('تعديل الجدول', 'Edit list') : L('إدخال المهام', 'Enter tasks')}</Btn>} pad={false}>
     {!h?.tasks.length ? <Empty title={L('لم يُدخل جدول المهام بعد', 'No task list yet')}>{L('يُدخله الموظف المستقيل (أو HR) ويسمّي المستلم.', 'Entered by the leaver (or HR), naming the receiver.')}</Empty> : <>
@@ -40,8 +42,9 @@ export function HandoverPanel({ r, canEdit, colleagues, onSave, sign, signAs }: 
         <div className="text-[13px]">{L('المستلم', 'Receiver')}: <b>{h.receiver ? bi(h.receiver, lang) : '—'}</b></div>
         <ol className="grid [grid-template-columns:repeat(auto-fill,minmax(200px,1fr))] gap-2">{chain.map(([k, t, s]) => <li key={k} className={`rounded-lg border px-3 py-2 text-[13px] ${s ? 'border-brand/40 bg-brand-soft/30' : 'border-line'}`}>
           <div className="flex items-center gap-1.5 font-semibold">{s ? <Check size={14} className="text-brand" /> : <span className="size-3 rounded-full border border-ink-3" />}{t}</div>
-          <div className="text-[12px] text-ink-3 mt-0.5">{signedBy(s, lang) ?? L('بانتظار', 'Pending')}</div>
-          {!s && k === next && signAs.includes(k) && r.status === 'clearance' && <Btn size="sm" kind="primary" className="mt-1.5" onClick={() => sign(k).then(() => toast(L('سُجّل التوقيع', 'Signed')))
+          <div className="text-[12px] text-ink-3 mt-0.5">{signedBy(s, lang) ?? (k === next ? `${L('بانتظار', 'Waiting for')} ${wait[k]}` : L('بعد التوقيع السابق', 'After the previous signature'))}</div>
+          {!s && k === next && k === 'employee' && r.can.absent && onAbsent && <button className="block text-[12px] text-brand font-semibold mt-1" onClick={onAbsent}>{L('تعذّر توقيع الموظف؟', 'Employee cannot sign?')}</button>}
+          {!s && k === next && r.sign_handover.includes(k) && r.status === 'clearance' && <Btn size="sm" kind="primary" className="mt-1.5" onClick={() => sign(k).then(() => toast(L('سُجّل التوقيع', 'Signed')))
             .catch(e => toast(e instanceof ApiError ? e.message : L('تعذّر التوقيع', 'Could not sign')))}>{L('توقيع', 'Sign')}</Btn>}
         </li>)}</ol>
         {signed && <p className="text-[12px] text-ink-3">{L('أتعهد بأنني سلّمت كافة الملفات والمستندات التي بحوزتي للموظف البديل.', 'I pledge that I handed over every file and document in my possession to the replacement.')}</p>}
@@ -87,14 +90,15 @@ export function ClearancePanel({ r, mark, sign, custodyHref }: { r: ExitFull; ma
   if (!r.clearance) return null
   const done = r.clearance.filter(s => s.signed).length
   return <Panel title={L('تسليم العهدة وبراءة الذمة', 'Clearance & custody handover')} sub={`HR.01-03-F-07 · ${L(`${done} من ${r.clearance.length} جهات`, `${done} of ${r.clearance.length} sections`)}${r.clearance_no ? ` · ${L('براءة ذمة', 'Certificate')} ${r.clearance_no}` : ''}`}>
-    <div className="grid [grid-template-columns:repeat(auto-fill,minmax(300px,1fr))] gap-3">{r.clearance.map(s => <SectionCard key={s.key} s={s} editable={s.can_sign && !s.signed && r.status === 'clearance'} mark={mark} sign={sign} custodyHref={custodyHref} />)}</div>
+    <div className="grid [grid-template-columns:repeat(auto-fill,minmax(300px,1fr))] gap-3">{r.clearance.map(s => <SectionCard key={s.key} s={s} editable={s.can_sign && !s.signed && r.status === 'clearance'} mark={mark} sign={sign} custodyHref={custodyHref} currency={r.currency ?? 'USD'} />)}</div>
   </Panel>
 }
 
-function SectionCard({ s, editable, mark, sign, custodyHref }: { s: ClearanceSection; editable: boolean; mark: (section: string, item: string, body: Record<string, unknown>) => Promise<unknown>; sign: (section: string) => Promise<unknown>; custodyHref?: (id: number) => string }) {
+function SectionCard({ s, editable, mark, sign, custodyHref, currency }: { s: ClearanceSection; currency: string; editable: boolean; mark: (section: string, item: string, body: Record<string, unknown>) => Promise<unknown>; sign: (section: string) => Promise<unknown>; custodyHref?: (id: number) => string }) {
   const L = useL(); const lang = useLang()
   const [pick, setPick] = useState<ClearanceItem | null>(null)
-  const stateText = (i: ClearanceItem) => i.state === 'done' ? (i.amount && i.value ? money(i.value, 'USD', lang) : L('تم', 'Done')) : i.state === 'none' ? L('لا يوجد', 'None') : i.state === 'missing' ? L('لم يُسلَّم', 'Missing') : L('بانتظار', 'Pending')
+  const role: Record<string, string> = { manager: L('المدير المباشر', 'direct manager'), admin: L('مدير النظام', 'system admin'), executive: L('المدير التنفيذي', 'executive'), ceo: L('المدير العام', 'general manager'), finance: L('الإدارة المالية', 'Finance'), hr_director: L('الموارد البشرية', 'HR'), hr_officer: L('الموارد البشرية', 'HR') }
+  const stateText = (i: ClearanceItem) => i.state === 'done' ? (i.amount && i.value ? money(i.value, i.currency ?? 'USD', lang) : L('تم', 'Done')) : i.state === 'none' ? L('لا يوجد', 'None') : i.state === 'missing' ? L('لم يُسلَّم', 'Missing') : L('بانتظار', 'Pending')
   return <div className={`rounded-xl border p-3 ${s.signed ? 'border-brand/40 bg-brand-soft/20' : 'border-line'}`}>
     <div className="flex items-start justify-between gap-2 mb-2"><b className="text-[14px]">{lang === 'ar' ? s.ar : s.en}</b>{s.signed ? <Badge tone="brand">{L('وُقّعت', 'Signed')}</Badge> : null}</div>
     <ul className="space-y-1.5">{s.items.map(i => <li key={i.key} className="text-[13px]">
@@ -109,22 +113,26 @@ function SectionCard({ s, editable, mark, sign, custodyHref }: { s: ClearanceSec
       {i.balance && <div className="text-[12px] text-ink-3 num">{L(`المستحق ${i.balance.entitlement} · المستخدم ${i.balance.used} · المتبقي ${i.balance.remaining}`, `Earned ${i.balance.entitlement} · used ${i.balance.used} · left ${i.balance.remaining}`)}</div>}
     </li>)}</ul>
     <div className="mt-2 pt-2 border-t border-line-2 text-[12px] text-ink-3">{s.signed ? signedBy(s.signed, lang) : editable ? <Btn size="sm" kind="primary" disabled={!s.ready}
-      onClick={() => sign(s.key).then(() => toast(L('وُقّعت الجهة', 'Section signed'))).catch(e => toast(e instanceof ApiError ? e.message : L('تعذّر التوقيع', 'Could not sign')))}>{s.ready ? L('توقيع الجهة', 'Sign section') : L('أشّر كل البنود', 'Mark every item')}</Btn> : L('بانتظار الجهة', 'Awaiting this section')}</div>
-    {pick && <ItemModal i={pick} onClose={() => setPick(null)} onSave={b => mark(s.key, pick.key, b)} />}
+      onClick={() => sign(s.key).then(() => toast(L('وُقّعت الجهة', 'Section signed'))).catch(e => toast(e instanceof ApiError ? e.message : L('تعذّر التوقيع', 'Could not sign')))}>{s.ready ? L('توقيع الجهة', 'Sign section') : L('أشّر كل البنود', 'Mark every item')}</Btn> : `${L('يوقّعها', 'Signed by')}: ${role[s.role] ?? L('صاحب الدور', 'role holder')}`}</div>
+    {pick && <ItemModal i={pick} currency={pick.currency ?? currency} onClose={() => setPick(null)} onSave={b => mark(s.key, pick.key, b)} />}
   </div>
 }
 
-function ItemModal({ i, onClose, onSave }: { i: ClearanceItem; onClose: () => void; onSave: (b: Record<string, unknown>) => Promise<unknown> }) {
+function ItemModal({ i, currency, onClose, onSave }: { i: ClearanceItem; currency: string; onClose: () => void; onSave: (b: Record<string, unknown>) => Promise<unknown> }) {
   const L = useL(); const lang = useLang()
   const [st, setSt] = useState<'done' | 'none' | 'missing'>(i.state ?? 'done')
   const [note, setNote] = useState(i.note ?? ''); const [value, setValue] = useState<number | ''>(i.value ?? '')
+  const [cur, setCur] = useState(currency)
   const [err, setErr] = useState('')
+  const leaveLeft = i.auto === 'leave' && (i.balance?.remaining ?? 0) > 0
   return <Modal open onClose={onClose} title={lang === 'ar' ? i.ar : i.en} width={480} footer={<><Btn onClick={onClose}>{L('إلغاء', 'Cancel')}</Btn>
-    <Btn kind="primary" onClick={() => onSave({ state: st, note: note || null, value: i.amount ? (value === '' ? 0 : value) : null }).then(onClose).catch(e => setErr(e instanceof ApiError ? (Object.values(e.errors)[0]?.[0] ?? e.message) : L('تعذّر الحفظ', 'Could not save')))}>{L('حفظ', 'Save')}</Btn></>}>
+    <Btn kind="primary" onClick={() => onSave({ state: st, note: note || null, value: i.amount ? (value === '' ? 0 : value) : null, currency: i.amount ? cur : null }).then(onClose).catch(e => setErr(e instanceof ApiError ? (Object.values(e.errors)[0]?.[0] ?? e.message) : L('تعذّر الحفظ', 'Could not save')))}>{L('حفظ', 'Save')}</Btn></>}>
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">{([['done', i.amount ? L('يوجد — بالمبلغ', 'Yes — amount') : L('تم التسليم', 'Handed over')], ['none', L('لا يوجد', 'None')], ['missing', L('لم يُسلَّم', 'Missing')]] as const).map(([k, t]) =>
+      <div className="flex flex-wrap gap-2">{([['done', i.amount ? L('يوجد — بالمبلغ', 'Yes — amount') : i.auto === 'leave' ? L('راجعت الرصيد', 'Balance checked') : L('تم التسليم', 'Handed over')], ['none', L('لا يوجد', 'None')], ['missing', L('لم يُسلَّم', 'Missing')]] as const).filter(([k]) => !(i.auto === 'leave' && (k === 'missing' || (leaveLeft && k === 'none')))).map(([k, t]) =>
         <button key={k} onClick={() => setSt(k)} className={`h-9 px-3 rounded-lg border text-[13px] font-semibold ${st === k ? 'bg-brand text-on-brand border-brand' : 'border-line'}`}>{t}</button>)}</div>
-      {i.amount && st === 'done' && <Field label={L('المبلغ ($) — يُقتطع في المخالصة', 'Amount ($) — deducted in the settlement')}><input type="number" min={0} className="field num" value={value} onChange={e => setValue(e.target.value === '' ? '' : Number(e.target.value))} /></Field>}
+      {leaveLeft && <p className="text-[13px] text-ink-2">{L(`للموظف ${i.balance!.remaining} يوم متبقٍ — يُصرف بدلها في المخالصة.`, `${i.balance!.remaining} days left — paid out in the settlement.`)}</p>}
+      {i.amount && st === 'done' && <Field label={L('المبلغ — يُقتطع في المخالصة', 'Amount — deducted in the settlement')} hint={L('يُحوَّل إلى عملة راتب الموظف بسعر الصرف المعتمد في آخر يوم عمل.', 'Converted to the salary currency at the exchange rate of the last working day.')}><div className="flex gap-2"><input type="number" min={0} className="field num flex-1" value={value} onChange={e => setValue(e.target.value === '' ? '' : Number(e.target.value))} />
+        <select className="field !w-24" aria-label={L('العملة', 'Currency')} value={cur} onChange={e => setCur(e.target.value)}>{[...new Set([cur, 'SYP', 'USD', 'EUR'])].map(c => <option key={c}>{c}</option>)}</select></div></Field>}
       <Field label={L('الحالة / ملاحظة', 'Condition / note')} req={st === 'missing'}><input className="field" maxLength={500} value={note} onChange={e => setNote(e.target.value)} /></Field>
       {err && <p role="alert" className="text-[13px] text-danger">{err}</p>}
     </div>
@@ -134,18 +142,21 @@ function ItemModal({ i, onClose, onSave }: { i: ClearanceItem; onClose: () => vo
 export function SettlementTable({ s }: { s: NonNullable<ExitFull['settlement']> }) {
   const L = useL(); const lang = useLang()
   const m = (n: number) => money(n, s.currency, lang)
-  const rows: [string, ReactNode][] = [[L('الأجر اليومي', 'Daily wage'), m(s.daily)], [L(`أجر الشهر الأخير (${s.days} يوماً)`, `Last month (${s.days} days)`), m(s.pro_rata)],
+  // أصل المبلغ حين يكون بعملة أخرى، وسعر التحويل المستخدم
+  const from = (k?: string) => { const x = k ? s.sources?.[k as 'assets'] : undefined; return x && Object.keys(x).length ? Object.entries(x).map(([c, a]) => `${money(a, c, lang)}${s.fx?.[c] ? ` × ${s.fx[c].rate} (${fmtDate(s.fx[c].date, lang)})` : ''}`).join(' + ') : null }
+  const rows: [string, ReactNode, string?][] = [[L('الأجر اليومي', 'Daily wage'), m(s.daily)], [L(`أجر الشهر الأخير (${s.days} يوماً)`, `Last month (${s.days} days)`), m(s.pro_rata)],
     [L(`بدل رصيد الإجازات (${s.leave_days} يوماً)`, `Unused leave (${s.leave_days} days)`), m(s.leave_pay)]]
   if (s.death_grant) rows.push([L('إعانة الوفاة', 'Death grant'), m(s.death_grant)])
-  if (s.assets) rows.push([L('اقتطاع عهد غير مسترجعة', 'Unreturned assets'), `− ${money(s.assets, 'USD', lang)}`])
-  if (s.advances) rows.push([L('سلف مفتوحة', 'Open advances'), `− ${m(s.advances)}`])
-  if (s.finance) rows.push([L('ذمم المالية (F-07)', 'Finance dues (F-07)'), `− ${m(s.finance)}`])
-  if (s.training) rows.push([L('استرداد تكلفة تدريب (تعهد معتمد)', 'Training cost recovery (approved commitment)'), `− ${m(s.training)}`])
+  if (s.assets) rows.push([L('اقتطاع عهد غير مسترجعة', 'Unreturned assets'), `− ${m(s.assets)}`, 'assets'])
+  if (s.advances) rows.push([L('سلف مفتوحة', 'Open advances'), `− ${m(s.advances)}`, 'advances'])
+  if (s.finance) rows.push([L('ذمم مالية (F-07)', 'Dues (F-07)'), `− ${m(s.finance)}`, 'finance'])
+  if (s.training) rows.push([L('استرداد تكلفة تدريب (تعهد معتمد)', 'Training cost recovery (approved commitment)'), `− ${m(s.training)}`, 'training'])
   if (s.notice_pay) rows.push([L('بدل الإشعار (مخالفة فترة الإخطار)', 'Notice pay (notice not served)'), `− ${m(s.notice_pay)}`])
-  return <table className="w-full border border-line text-[14px]"><tbody>
-    {rows.map(([k, v]) => <tr key={k}><td className="border border-line px-3 py-2 bg-sub">{k}</td><td className="border border-line px-3 py-2 num">{v}</td></tr>)}
+  return <>{!!s.rate_missing?.length && <p role="alert" className="text-[13px] text-danger mb-2">{L(`لا يوجد سعر صرف من ${s.rate_missing.join('، ')} إلى ${s.currency} — مبالغها غير محسوبة هنا، ولا يُغلق الملف قبل إدخاله من «الكشف الشهري».`, `No exchange rate from ${s.rate_missing.join(', ')} to ${s.currency} — those amounts are not included, and the file cannot close until it is added in the monthly sheet.`)}</p>}
+  <table className="w-full border border-line text-[14px]"><tbody>
+    {rows.map(([k, v, src]) => <tr key={k}><td className="border border-line px-3 py-2 bg-sub">{k}{from(src) && <span className="block text-[12px] text-ink-3 num">{from(src)}</span>}</td><td className="border border-line px-3 py-2 num">{v}</td></tr>)}
     <tr><td className="border border-ink px-3 py-2 font-bold">{L('صافي المستحقات', 'Net amount due')}</td><td className="border border-ink px-3 py-2 font-bold num">{m(s.total)}</td></tr>
-  </tbody></table>
+  </tbody></table></>
 }
 
 /** نماذج الطباعة: F-02 / F-03 / F-04 / F-05 / F-06 / F-07 / F-33 */
@@ -160,26 +171,39 @@ export function ExitDoc({ r, form, company, lists }: { r: ExitFull; form: PrintF
     <span>{L('المسمى', 'Title')}: <b>{bi(e.title, lang)}</b></span><span>{L('القسم', 'Department')}: <b>{e.dept ? bi(e.dept, lang) : '—'}</b></span>
     <span>{L('تاريخ التعيين', 'Hire date')}: <b className="num">{e.hire_date ? fmtDate(e.hire_date, lang) : '—'}</b></span><span>{L('آخر يوم عمل', 'Last day')}: <b className="num">{fmtDate(r.last_day, lang)}</b></span>
   </div>
-  const stepSig = (i: number) => r.steps[i] ? <SigBox label={bi(r.steps[i].role, lang)} name={r.steps[i].by ? bi(r.steps[i].by!, lang) : undefined} at={r.steps[i].status === 'approved' ? r.steps[i].at ?? undefined : undefined} /> : null
+  const signedState = (s: Signed | null | undefined) => s ? { text: s.absent ? L('تعذّر التوقيع', 'Could not sign') : L('وُقّع إلكترونياً', 'Signed electronically'), tone: s.absent ? 'muted' as const : 'ok' as const } : undefined
+  const stepSig = (i: number) => { const s = r.steps[i]; if (!s) return null
+    const st = s.status === 'approved' ? { text: L('موافق', 'Approved'), tone: 'ok' as const } : s.status === 'rejected' ? { text: L('مرفوض', 'Declined'), tone: 'danger' as const }
+      : s.status === 'cancelled' ? { text: L('توقّف قبل الوصول إليه', 'Stopped before this level'), tone: 'muted' as const } : s.status === 'skipped' ? { text: L('لا ينطبق', 'Not applicable'), tone: 'muted' as const } : undefined
+    return <SigBox label={bi(s.role, lang)} name={s.by ? bi(s.by, lang) : undefined} state={st} at={s.status === 'approved' || s.status === 'rejected' ? s.at ?? undefined : undefined} /> }
+  // 2.8: القرار بالرفض أو الإلغاء ظاهر على النموذج المطبوع مع السبب
+  const no = r.steps.find(s => s.status === 'rejected')
+  const outcome = r.status === 'rejected' ? <div className="mt-4 rounded-md border-2 border-danger px-3 py-2 text-[14px]"><b className="text-danger">{L('القرار: مرفوض', 'Decision: declined')}</b>{no && <span> — {bi(no.role, lang)}{no.by ? ` (${bi(no.by, lang)})` : ''}{no.at ? ` · ${fmtDate(no.at, lang)}` : ''}{no.note ? <span className="block">{L('السبب', 'Reason')}: {no.note}</span> : null}</span>}</div>
+    : r.status === 'cancelled' ? <div className="mt-4 rounded-md border-2 border-line px-3 py-2 text-[14px] font-bold">{r.kind === 'termination' ? L('أُلغي هذا الطلب', 'This request was cancelled') : L('سُحب هذا الطلب', 'This request was withdrawn')}</div> : null
+  // 2.1 / 2.2: لا تُطبع البراءة قبل توقيع كل الجهات، ولا الشهادة قبل إصدارها — ولو فُتح الرابط مباشرة
+  if ((form === 'f04' && !r.clearance_no) || (form === 'f06' && !r.service_cert_no)) return <Panel><Empty title={form === 'f04' ? L('لم تصدر براءة الذمة بعد', 'The clearance certificate is not issued yet') : L('لم تصدر شهادة الخدمة بعد', 'The service certificate is not issued yet')}>
+    {form === 'f04' ? L('تصدر تلقائياً بعد توقيع جميع الجهات في نموذج تسليم العهدة F-07.', 'It is issued automatically once every department signs the F-07 form.') : L('تصدر بعد استكمال إجراءات الخروج وإغلاق الملف.', 'It is issued after the exit procedures are complete and the file is closed.')}</Empty></Panel>
   if (form === 'f02') return <Paper code="HR.01-03-F-02" title={L('طلب استقالة', 'Resignation request')} subject={r.ref_no ?? undefined}>{head}
     <p className="text-[15px] leading-8 bg-canvas rounded-md p-3 whitespace-pre-wrap">{r.text}</p>
     <div className="text-[13.5px] mt-3">{L('الأسباب', 'Reasons')}: {r.reasons.map(x => bi(x, lang)).join('، ')}</div>
     <p className="text-[13px] text-ink-2 mt-3">{L('أقرّ بالتزامي بسرية المعلومات وميثاق السلوك المهني خلال فترة الإخطار وبعدها.', 'I commit to confidentiality and the code of conduct during and after the notice period.')}</p>
-    <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-5"><SigBox label={L('الموظف', 'Employee')} name={name} at={r.created_at} />{stepSig(0)}{stepSig(1)}{stepSig(2)}</div>
+    {outcome}
+    <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-5"><SigBox label={L('الموظف', 'Employee')} name={name} state={{ text: L('قُدّم إلكترونياً', 'Submitted electronically'), tone: 'ok' }} at={r.created_at} />{stepSig(0)}{stepSig(1)}{stepSig(2)}</div>
   </Paper>
   if (form === 'f03') { const t = r.termination
     return <Paper code="HR.01-03-F-03" title={L('إنهاء عقد', 'Contract termination')} subject={r.ref_no ?? undefined}>{head}
       <div className="space-y-2 text-[14px]">
         <div>{L('نوع التغيير', 'Type')}: <b>{t ? label(lists?.causes ?? [], t.cause, lang) : ''}</b></div>
         {!!t?.reasons.length && <div>{L('أسباب الفصل', 'Dismissal reasons')}: <b>{t.reasons.map(k => label(lists?.dismissal_reasons ?? [], k, lang)).join('، ')}</b>{t.other ? ` — ${t.other}` : ''}</div>}
-        <div>{L('مؤهل للتعيين مرة أخرى', 'Eligible for rehire')}: <b>{r.rehire === null ? '—' : r.rehire ? L('نعم', 'Yes') : L('لا', 'No')}</b>{r.rehire_reason ? ` — ${r.rehire_reason}` : ''}</div>
+        {t?.cause !== 'death' && <div>{L('مؤهل للتعيين مرة أخرى', 'Eligible for rehire')}: <b>{r.rehire === null ? '—' : r.rehire ? L('نعم', 'Yes') : L('لا', 'No')}</b>{r.rehire_reason ? ` — ${r.rehire_reason}` : ''}</div>}
         <p className="leading-8 bg-canvas rounded-md p-3 whitespace-pre-wrap">{r.text}</p>
       </div>
+      {outcome}
       <div className="grid sm:grid-cols-3 gap-3 mt-5">{stepSig(0)}{stepSig(1)}{stepSig(2)}</div>
     </Paper> }
   if (form === 'f04') return <Paper code="HR.01-03-F-04" title={L('براءة ذمة', 'Clearance certificate')} sub={L('إلى من يهمه الأمر', 'To whom it may concern')} subject={r.clearance_no ?? undefined}>
     <div className="flex justify-between text-[13px] text-ink-2 mb-5"><span>{L('الرقم', 'No.')}: <b className="ltr inline-block text-ink">{r.clearance_no}</b></span><span>{L('التاريخ', 'Date')}: <b className="num text-ink">{fmtDate(r.clearance_issued_at ?? undefined, lang)}</b></span></div>
-    <p className="text-[15px] leading-9">{L(`تشهد ${company.ar} بأن ${he ? 'السيدة' : 'السيد'} ${e.name.ar} (${e.code})، ${he ? 'التي كانت تعمل' : 'الذي كان يعمل'} لديها بوظيفة ${e.title.ar} حتى ${fmtDate(r.last_day, 'ar')}، قد ${he ? 'أبرأت' : 'أبرأ'} ذمته تجاه الشركة بتسليم كافة العهد والمهام والمستندات، ولا يترتب ${he ? 'عليها' : 'عليه'} أي التزام مالي أو عيني حسب سجلات الجهات المعنية. ولا تُعفي هذه الشهادة من المسؤولية عن أي التزام يظهر لاحقاً.`,
+    <p className="text-[15px] leading-9">{L(`تشهد ${company.ar} بأن ${he ? 'السيدة' : 'السيد'} ${e.name.ar} (${e.code})، ${he ? 'التي كانت تعمل' : 'الذي كان يعمل'} لديها بوظيفة ${e.title.ar} حتى ${fmtDate(r.last_day, 'ar')}، قد ${he ? 'أبرأت ذمتها' : 'أبرأ ذمته'} تجاه الشركة بتسليم كافة العهد والمهام والمستندات، ولا يترتب ${he ? 'عليها' : 'عليه'} أي التزام مالي أو عيني حسب سجلات الجهات المعنية. ولا تُعفي هذه الشهادة من المسؤولية عن أي التزام يظهر لاحقاً.`,
       `${company.en} certifies that ${name} (${e.code}), employed as ${bi(e.title, 'en')} until ${fmtDate(r.last_day, 'en')}, has returned all custody, tasks and documents and owes the company nothing according to the records of the departments concerned. This certificate does not waive liability for any obligation discovered later.`)}</p>
     <div className="mt-10 flex justify-between items-end gap-4"><span className="text-[13px] text-ink-3">{L('الموارد البشرية', 'Human Resources')}</span><span className="stamp text-brand text-[12px]">{bi(company, lang)}</span></div>
   </Paper>
@@ -196,13 +220,13 @@ export function ExitDoc({ r, form, company, lists }: { r: ExitFull; form: PrintF
       <table className="w-full border border-line text-[13px]"><thead><tr className="bg-sub">{[L('المهمة', 'Task'), L('الحالة', 'Status'), L('الملفات', 'Files'), L('النوع', 'Type'), L('المتبقي', 'Remaining'), L('مكان الحفظ', 'Location')].map(x => <th key={x} className="border border-line px-2 py-1.5 text-start">{x}</th>)}</tr></thead>
         <tbody>{(h?.tasks ?? []).map((t, i) => <tr key={i}>{[t.task, t.status === 'done' ? L('منجز', 'Done') : t.status === 'in_progress' ? L('قيد التنفيذ', 'In progress') : L('مؤجل', 'Postponed'), t.files, t.type === 'paper' ? L('ورقي', 'Paper') : t.type ? L('إلكتروني', 'Electronic') : '', t.remaining, t.location]
           .map((x, j) => <td key={j} className="border border-line px-2 py-1.5 break-words">{x ?? ''}</td>)}</tr>)}</tbody></table>
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-5"><SigBox label={L('تعهد المسلِّم', 'Handing over')} name={name} at={h?.employee?.at} /><SigBox label={L('إقرار المستلم', 'Receiver')} name={h?.receiver ? bi(h.receiver, lang) : undefined} at={h?.receiver_signed?.at} />
-        <SigBox label={L('المدير', 'Manager')} name={h?.manager ? (lang === 'ar' ? h.manager.by : h.manager.by_en) : undefined} at={h?.manager?.at} /><SigBox label={L('الموارد البشرية', 'HR')} name={h?.hr ? (lang === 'ar' ? h.hr.by : h.hr.by_en) : undefined} at={h?.hr?.at} /></div>
+      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-5"><SigBox label={L('تعهد المسلِّم', 'Handing over')} name={name} state={signedState(h?.employee)} at={h?.employee?.at} /><SigBox label={L('إقرار المستلم', 'Receiver')} name={h?.receiver ? bi(h.receiver, lang) : undefined} state={signedState(h?.receiver_signed)} at={h?.receiver_signed?.at} />
+        <SigBox label={L('المدير', 'Manager')} name={h?.manager ? (lang === 'ar' ? h.manager.by : h.manager.by_en) : undefined} state={signedState(h?.manager)} at={h?.manager?.at} /><SigBox label={L('الموارد البشرية', 'HR')} name={h?.hr ? (lang === 'ar' ? h.hr.by : h.hr.by_en) : undefined} state={signedState(h?.hr)} at={h?.hr?.at} /></div>
     </Paper> }
   if (form === 'f07') return <Paper code="HR.01-03-F-07" title={L('تسليم عهدة موظف', 'Employee custody handover')} subject={r.ref_no ?? undefined}>{head}
     {(r.clearance ?? []).map(s => <div key={s.key} className="mb-3"><div className="font-semibold text-[14px] mb-1">{lang === 'ar' ? s.ar : s.en}</div>
       <table className="w-full border border-line text-[13px]"><tbody>{s.items.map(i => <tr key={i.key}><td className="border border-line px-2 py-1">{lang === 'ar' ? i.ar : i.en}</td>
-        <td className="border border-line px-2 py-1 w-40">{i.state === 'done' ? (i.amount && i.value ? money(i.value, 'USD', lang) : L('يوجد / تم', 'Yes / done')) : i.state === 'none' ? L('لا يوجد', 'None') : i.state === 'missing' ? L('لم يُسلَّم', 'Missing') : ''}{i.note ? ` — ${i.note}` : ''}</td></tr>)}
+        <td className="border border-line px-2 py-1 w-40">{i.state === 'done' ? (i.amount && i.value ? money(i.value, i.currency ?? 'USD', lang) : i.balance?.remaining ? L(`المتبقي ${i.balance.remaining} يوم`, `${i.balance.remaining} days left`) : L('يوجد / تم', 'Yes / done')) : i.state === 'none' ? L('لا يوجد', 'None') : i.state === 'missing' ? L('لم يُسلَّم', 'Missing') : ''}{i.note ? ` — ${i.note}` : ''}</td></tr>)}
         <tr><td colSpan={2} className="border border-line px-2 py-1 text-[12px] text-ink-3">{L('التوقيع والتاريخ', 'Signature & date')}: {signedBy(s.signed, lang) ?? ''}</td></tr></tbody></table></div>)}
   </Paper>
   return <Paper code="F-33" title={L('المخالصة النهائية وإنهاء الخدمة', 'Final settlement & end of service')} sub={L('حساب تقديري وفق بيانات النظام — يُراجع من الإدارة المالية', 'Estimate from system data — reviewed by Finance')} subject={r.ref_no ?? undefined}>{head}

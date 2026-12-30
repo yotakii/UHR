@@ -29,6 +29,24 @@ class ApprovalController extends Controller
         return response()->json(['data' => $items]);
     }
 
+    /** الحسابات التي يمكن تحويل خطوة عالقة إليها (1.10 / 2.7) */
+    public function transferTargets(Request $request, int $stepId): JsonResponse
+    {
+        $s = \App\Models\RequestStep::with('subject')->findOrFail($stepId);
+        abort_unless($s->subject && \App\Services\Workflow\Workflow::canTransfer($request->user()->loadMissing('roles'), $s), 403);
+        return response()->json(['data' => \App\Services\Workflow\Workflow::transferTargets($s, $request->user())->map(fn ($u) => ['id' => $u->id, 'ar' => $u->displayName('ar'), 'en' => $u->displayName('en'), 'code' => $u->employee?->code])->sortBy('code')->values(),
+            'reject_min' => (int) \App\Support\Settings::policy('leave_rules')['reject_min']]);
+    }
+
+    public function transfer(Request $request, \App\Services\Workflow\Workflow $flow, int $stepId): JsonResponse
+    {
+        $d = $request->validate(['user_id' => ['required', 'integer'], 'note' => ['nullable', 'string', 'max:500']]);
+        $s = \App\Models\RequestStep::with('subject')->findOrFail($stepId);
+        abort_unless($s->subject, 404);
+        $flow->transfer($s, \App\Models\User::where('company_id', $s->company_id)->findOrFail($d['user_id']), $request->user()->loadMissing('roles'), (string) ($d['note'] ?? ''));
+        return response()->json(['ok' => true]);
+    }
+
     public function decide(Request $request, AppointmentFlow $flow, int $id): JsonResponse
     {
         $data = $request->validate(['decision' => ['required', Rule::in(['approved', 'rejected'])], 'reason' => ['nullable', 'string', 'max:500']]);

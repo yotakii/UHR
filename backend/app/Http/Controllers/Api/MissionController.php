@@ -51,7 +51,7 @@ class MissionController extends Controller
         $st = $request->query('status', 'open');
         if ($st === 'open') $q->whereIn('status', Missions::OPEN); elseif ($st === 'settling') $q->whereIn('status', ['settling', 'done']); elseif ($st !== 'all') $q->where('status', $st);
         if ($t = $request->query('type')) $q->where('type_id', $t);
-        if ($s = trim((string) $request->query('q'))) $q->where(fn ($w) => $w->where('ref_no', 'ilike', "%{$s}%")->orWhere('title', 'ilike', "%{$s}%"));
+        if ($s = trim((string) $request->query('q'))) $q->where(fn ($w) => $w->where('ref_no', 'ilike', \App\Support\Like::of($s))->orWhere('title', 'ilike', \App\Support\Like::of($s)));
         $rows = $q->orderByDesc('id')->limit(300)->get();
         $all = $this->query($request->merge(['view' => $request->query('view', 'mine')]))->setEagerLoads([])->get(['id', 'status', 'due_on', 'travel', 'advance', 'close_due']);
         $today = now()->toDateString();

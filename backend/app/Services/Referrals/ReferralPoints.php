@@ -65,7 +65,7 @@ class ReferralPoints
             $xe = $job?->hard_to_fill ? ' (×'.max(1, (int) Settings::rule('hard_to_fill_x')).' hard-to-fill)' : '';
             $nameEn = $c->name_en ?: $c->name;
             $ref = Referral::where('candidate_id', $c->id)->first();
-            $log = PointLog::create(['employee_id' => $emp->id, 'referral_id' => $ref?->id, 'candidate_id' => $c->id, 'stage' => $stage, 'points' => $pts,
+            $log = PointLog::create(['employee_id' => $emp->id, 'referral_id' => $ref?->id, 'candidate_id' => $c->id, 'stage' => $stage, 'points' => $pts, 'source' => 'referral', 'source_id' => $c->id,
                 'reason_ar' => "إحالة {$c->name} — المرحلة {$stage}: {$sa}{$x}", 'reason_en' => "Referral {$nameEn} — stage {$stage}: {$se}{$xe}", 'by_user_id' => auth()->id(), 'at' => now()]);
             $emp->update(['points' => $emp->points + $pts, 'lifetime_points' => $emp->lifetime_points + $pts]);
             $emp->log("+{$pts} نقطة: {$c->name} — {$sa}", "+{$pts} points: {$nameEn} {$se}", 'ok');

@@ -77,7 +77,7 @@ class Rewards
             if ($e->points < $w->cost) throw new ApiException(L::t('رصيد نقاطك لا يكفي.', 'You do not have enough points.'), 'not_enough_points', 409);
             $r = Redemption::create(['employee_id' => $e->id, 'reward_id' => $w->id, 'cost' => $w->cost, 'status' => 'pending']);
             $e->update(['points' => $e->points - $w->cost]);
-            PointLog::create(['employee_id' => $e->id, 'points' => -$w->cost, 'reason_ar' => "حجز نقاط لاستبدال: {$w->title_ar}", 'reason_en' => "Points held for: {$w->title_en}", 'by_user_id' => auth()->id(), 'at' => now()]);
+            PointLog::create(['employee_id' => $e->id, 'points' => -$w->cost, 'reason_ar' => "حجز نقاط لاستبدال: {$w->title_ar}", 'reason_en' => "Points held for: {$w->title_en}", 'by_user_id' => auth()->id(), 'at' => now(), 'source' => 'store', 'source_id' => $r->id]);
             $e->log("طلب استبدال مكافأة: {$w->title_ar} (−{$w->cost} نقطة محجوزة)", "Reward requested: {$w->title_en} (−{$w->cost} points held)");
             Notify::hr("طلب استبدال مكافأة «{$w->title_ar}» من {$e->name}", "Reward request «{$w->title_en}» from {$e->name_en}", 'referrals');
             return $r;
@@ -100,7 +100,7 @@ class Rewards
                 $w->update(['stock' => $w->stock - 1]);
             } else {
                 $e->update(['points' => $e->points + $r->cost]);
-                PointLog::create(['employee_id' => $e->id, 'points' => $r->cost, 'reason_ar' => "إعادة نقاط — رُفض استبدال {$w->title_ar}", 'reason_en' => "Points refunded — {$w->title_en} declined", 'by_user_id' => $u->id, 'at' => now()]);
+                PointLog::create(['employee_id' => $e->id, 'points' => $r->cost, 'reason_ar' => "إعادة نقاط — رُفض استبدال {$w->title_ar}", 'reason_en' => "Points refunded — {$w->title_en} declined", 'by_user_id' => $u->id, 'at' => now(), 'source' => 'store', 'source_id' => $r->id]);
             }
             $r->update(['status' => $approve ? 'approved' : 'rejected', 'note' => $note, 'decided_by' => $u->displayName('ar'), 'decided_by_user_id' => $u->id, 'decided_at' => now()]);
             $e->log($approve ? "اعتماد مكافأة: {$w->title_ar}" : "رفض مكافأة {$w->title_ar} وإعادة {$r->cost} نقطة: {$note}", $approve ? "Reward approved: {$w->title_en}" : "Reward {$w->title_en} declined, {$r->cost} points refunded", $approve ? 'ok' : 'warn');

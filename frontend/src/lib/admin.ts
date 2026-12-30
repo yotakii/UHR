@@ -39,12 +39,13 @@ export const useSaveDepartment = () => useMutation({
 export interface ChainLevel { role_key: string; role_ar: string; role_en: string; user_id: number | null; deputy_id: number | null; user?: Bi | null; deputy?: Bi | null }
 export interface Chain extends Bi { type: string; base?: string; variant?: boolean; manager_allowed: boolean; levels: ChainLevel[] }
 export type ChainRule = { amount: number; currency: string | null; grades: string[]; branches: number[] }
-type ChainRes = { data: Chain[]; roles: (Bi & { key: string })[]; users: (Bi & { id: number; email: string; roles: string[] })[]; rules?: Record<string, ChainRule>; subtypes?: { mission?: (Bi & { id: number; code: string })[] } }
+type ChainRes = { data: Chain[]; roles: (Bi & { key: string })[]; users: (Bi & { id: number; email: string; roles: string[] })[]; rules?: Record<string, ChainRule>; no_manager?: 'head' | 'skip'; subtypes?: { mission?: (Bi & { id: number; code: string })[] } }
 export const useChains = () => useQuery({ queryKey: ['admin', 'chains'], queryFn: () => api<ChainRes>('/hr/admin/chains') })
 export const useSaveChain = () => useMutation({
   mutationFn: ({ type, levels }: { type: string; levels: ChainLevel[] }) => api<ChainRes>(`/hr/admin/chains/${type}`, { method: 'PUT', json: { levels: levels.map(({ user, deputy, ...l }) => l) } }),
   onSuccess: d => queryClient.setQueryData(['admin', 'chains'], d),
 })
+export const useSaveNoManager = () => useMutation({ mutationFn: (no_manager: 'head' | 'skip') => api<ChainRes>('/hr/admin/chains-no-manager', { method: 'PUT', json: { no_manager } }), onSuccess: d => queryClient.setQueryData(['admin', 'chains'], d) })
 export const useDeleteChain = () => useMutation({ mutationFn: (type: string) => api<ChainRes>(`/hr/admin/chains/${type}`, { method: 'DELETE' }), onSuccess: d => queryClient.setQueryData(['admin', 'chains'], d) })
 export const useSaveChainRule = () => useMutation({ mutationFn: ({ type, rule }: { type: string; rule: ChainRule }) => api<ChainRes>(`/hr/admin/chain-rules/${type}`, { method: 'PUT', json: rule }), onSuccess: d => queryClient.setQueryData(['admin', 'chains'], d) })
 
@@ -104,7 +105,7 @@ export async function download(path: string, name: string) {
 }
 export const fmtSize = (n: number | null) => n === null ? '—' : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`
 
-export type AccountSettings = { invite_hours: number; pw_min: number; pw_upper: boolean; pw_symbol: boolean; max_attempts: number; lock_minutes: number; email_domains?: string[]; reset_mode?: 'email' | 'hr' }
+export type AccountSettings = { invite_hours: number; pw_min: number; pw_upper: boolean; pw_symbol: boolean; pw_enforce?: boolean; max_attempts: number; lock_minutes: number; email_domains?: string[]; reset_mode?: 'email' | 'hr' }
 export const useSaveAccountSettings = () => useMutation({ mutationFn: (v: AccountSettings) => api<{ settings: AccountSettings }>('/hr/admin/users/settings', { method: 'PUT', json: v }), onSuccess: usersChanged })
 
 // سجل البريد الصادر (11e)

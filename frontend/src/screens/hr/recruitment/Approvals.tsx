@@ -31,8 +31,9 @@ export function ApprovalActions({ ap, who }: { ap: HrAppointment; who: string })
 /** «اعتماداتي»: قرارات التعيين F-31 التي دورها عندك الآن — لكل أصحاب المستويات (المالية، التنفيذي…) */
 export function MyApprovals({ embedded = false }: { embedded?: boolean }) {
   const L = useL(); const lang = useLang()
-  const { data, isLoading } = useMyApprovals()
+  const { data, isLoading, isError, refetch } = useMyApprovals()
   // داخل «اعتماداتي» الموحدة: قسم قرارات التعيين يظهر فقط حين يوجد ما ينتظر
+  if (embedded && isError) return <div className="max-w-[1200px] mx-auto"><Panel><Empty title={L('تعذّر تحميل قرارات التعيين', 'Could not load the appointment decisions')}><Btn size="sm" onClick={() => refetch()}>{L('إعادة المحاولة', 'Try again')}</Btn></Empty></Panel></div>
   if (embedded) return data?.length ? <div className="max-w-[1200px] mx-auto space-y-4"><h2 className="font-display font-bold text-[17px]">{L('قرارات التعيين F-31', 'Appointment decisions F-31')}</h2>
     {data.map(it => <Panel key={it.appointment.id} title={<span className="flex flex-wrap items-center gap-2">{bi(it.candidate.name, lang)}<span className="text-ink-3 text-[13px] font-normal">{bi(it.job.title, lang)} · {bi(it.job.dept, lang)}</span></span>}
       sub={<span className="ltr inline-block">{it.appointment.decision_no}</span>} action={<div className="flex flex-wrap gap-2"><ApprovalActions ap={it.appointment} who={bi(it.candidate.name, lang)} /></div>}>

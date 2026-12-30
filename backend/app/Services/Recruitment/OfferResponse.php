@@ -64,19 +64,17 @@ class OfferResponse
         foreach (array_values($levels) as $i => $lvl) {
             $approver = $this->approver($lvl);
             $ap->approvals()->create([
-                'level' => $i + 1, 'role_ar' => $lvl['role_ar'], 'role_en' => $lvl['role_en'],
+                'level' => $i + 1, 'role_key' => $lvl['role_key'] ?? null, 'deputy_id' => $lvl['deputy_id'] ?? null, 'role_ar' => $lvl['role_ar'], 'role_en' => $lvl['role_en'],
                 'approver_id' => $approver?->id, 'approver_name' => $approver?->displayName('ar') ?? $lvl['role_ar'], 'status' => 'pending',
             ]);
         }
+        AppointmentFlow::notifyCurrent($ap->load('approvals'), $cand);
         return $ap;
     }
 
-    /** صاحب المستوى: المستخدم المحدد في السلسلة، وإلا أول حساب فعّال يحمل دور المستوى */
+    /** صاحب المستوى المسمّى في السلسلة — بلا تسمية يقرر أي حساب فعّال يحمل دور المستوى (تقرير العميل 1.8) */
     private function approver(array $lvl): ?User
     {
-        $q = User::with('employee')->where('active', true)->where('company_id', Tenant::id());
-        if (! empty($lvl['user_id'])) return (clone $q)->find($lvl['user_id']);
-        if (empty($lvl['role_key'])) return null;
-        return $q->whereHas('roles', fn ($r) => $r->where('key', $lvl['role_key']))->orderBy('id')->first();
+        return empty($lvl['user_id']) ? null : User::with('employee')->where('active', true)->where('company_id', Tenant::id())->find($lvl['user_id']);
     }
 }

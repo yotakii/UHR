@@ -67,6 +67,8 @@ class CompanyDefaults
         ApprovalChain::firstOrCreate(['type' => 'penalty'], ['levels' => [['role_ar' => 'المدير العام', 'role_en' => 'General manager', 'role_key' => 'ceo']]]);
         // إذن الاطلاع على رواتب الآخرين (المهمة 10b) ← المدير العام
         ApprovalChain::firstOrCreate(['type' => 'salary_access'], ['levels' => [$gm]]);
+        // اعتماد عرض العمل قبل إرساله للمتقدم ← المالية ثم المدير العام
+        ApprovalChain::firstOrCreate(['type' => 'offer'], ['levels' => \App\Services\Workflow\Workflow::OFFER_CHAIN]);
         // عرض عمل يتجاوز ميزانية الشاغر (ملاحظتا 56 و70) ← المدير العام
         ApprovalChain::firstOrCreate(['type' => 'offer_budget'], ['levels' => [$gm]]);
         // المهمات والمكافآت (الجزء B): المدير ← HR ← المالية ← الرئيس التنفيذي، والمكافآت ← HR (+ الإدارة العليا فوق السقف)

@@ -35,7 +35,9 @@ class ExitCase
                 : array_values(array_filter(array_map(fn ($k) => $label('reasons', $k), $r->reasons ?: [$r->reason_key]))),
             'withdrawal' => $r->withdrawal, 'created_at' => $r->created_at?->toIso8601String(), 'decided_at' => $r->decided_at?->toIso8601String(), 'closed_at' => $r->closed_at?->toIso8601String(),
             'step_id' => $cur?->id, 'can_act' => $viewer && $cur ? Workflow::canAct($viewer, $cur, $r) : false,
-            'overdue' => in_array($r->status, Resignation::PENDING, true) && $r->created_at && $r->created_at->lte(now()->subDays((int) Settings::policy('exit')['decision_days']))];
+            // متأخر: خطوة الاعتماد الحالية تجاوزت مهلة التذكير، أو الطلب كله تجاوز مهلة القرار (2.12 — كما في التفاصيل)
+            'overdue' => in_array($r->status, Resignation::PENDING, true) && (Workflow::overdue($cur) || ($r->created_at && $r->created_at->lte(now()->subDays((int) Settings::policy('exit')['decision_days'])))),
+            'waiting_days' => $cur?->activated_at ? (int) $cur->activated_at->diffInDays(now()) : null];
     }
 
     public static function full(Resignation $r, User $viewer): array
@@ -43,14 +45,16 @@ class ExitCase
         $hr = Perm::scope($viewer, 'employees') === 'all' && $viewer->employee_id !== $r->employee_id;
         $self = $viewer->employee_id === $r->employee_id;
         $e = $r->employee;
-        $isManager = $viewer->employee_id && $e?->manager_id === $viewer->employee_id;
+        $isManager = $viewer->employee_id && Workflow::managerOf($e)?->id === $viewer->employee_id;
+        $exitPolicy = Settings::policy('exit');
         $h = $r->handover ?? [];
         $receiver = ! empty($h['receiver_id']) ? Employee::find($h['receiver_id']) : null;
         $out = self::card($r, $viewer) + [
             'text' => $r->text, 'survey' => $hr || $self ? $r->survey : null, 'hr_interview' => $hr ? $r->hr_interview : null, 'termination' => $r->termination,
             'rehire' => $hr ? $r->rehire : null, 'rehire_reason' => $hr ? $r->rehire_reason : null, 'waive_note' => $r->waive_note,
             'requested_by' => $r->requester ? ['ar' => $r->requester->displayName('ar'), 'en' => $r->requester->displayName('en')] : null,
-            'manager' => $e?->manager ? ['ar' => $e->manager->name, 'en' => $e->manager->name_en] : null,
+            'manager' => $e?->manager ? ['ar' => $e->manager->name, 'en' => $e->manager->name_en] : null, 'currency' => $e?->currency,
+            'interview_from' => ExitFlow::interviewFrom($r), 'sign_handover' => $r->status === 'clearance' ? ExitFlow::handoverRoles($r, $viewer) : [],
             'steps' => Workflow::steps($r),
             'handover' => $h ? ['tasks' => $h['tasks'] ?? [], 'receiver' => $receiver ? ['id' => $receiver->id, 'ar' => $receiver->name, 'en' => $receiver->name_en] : null,
                 'employee' => $h['employee'] ?? null, 'receiver_signed' => $h['receiver'] ?? null, 'manager' => $h['manager'] ?? null, 'hr' => $h['hr'] ?? null, 'done' => ExitFlow::handoverDone($r)] : null,
@@ -83,10 +87,12 @@ class ExitCase
             'waive' => ($hr || $isManager) && $r->kind === 'resignation' && $r->isOpen(),
             'withdrawal' => $hr && ($r->withdrawal['status'] ?? null) === 'pending' && $r->isOpen(),
             'handover' => ($hr || $self) && $r->status === 'clearance',
-            'exit' => $hr && in_array($r->status, ['clearance', 'closed'], true),
+            'exit' => $hr && in_array($r->status, ['clearance', 'closed'], true) && ExitFlow::cause($r) !== 'death' && now()->toDateString() >= ExitFlow::interviewFrom($r),
+            'cancel' => $r->kind === 'termination' && $r->isOpen() && (($hr && Perm::can($viewer, 'employees', 'edit')) || $viewer->id === $r->requested_by),
+            'absent' => $hr && $r->status === 'clearance' && ! empty($h['tasks']) && empty($h['employee']),
             'close' => $hr && $r->status === 'clearance',
             'successor' => Perm::can($viewer, 'users', 'edit') && in_array($r->status, ['clearance', 'closed'], true),
-            'certificate' => $hr && in_array($r->status, ['clearance', 'closed'], true),
+            'certificate' => $hr && ($r->status === 'closed' || ($r->status === 'clearance' && ! $exitPolicy['certificate_after_close'])),
             'print' => $hr || $self];
         return $out;
     }

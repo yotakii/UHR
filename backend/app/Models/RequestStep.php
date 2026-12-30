@@ -14,5 +14,6 @@ class RequestStep extends Model
     public function subject(): MorphTo { return $this->morphTo(); }
     public function user(): BelongsTo { return $this->belongsTo(User::class); }
     public function actor(): BelongsTo { return $this->belongsTo(User::class, 'acted_by'); }
+    public function transferor(): BelongsTo { return $this->belongsTo(User::class, 'transferred_from'); }
     public function delegator(): BelongsTo { return $this->belongsTo(User::class, 'delegate_for'); }
 }

@@ -151,8 +151,9 @@ class ExitTest extends TestCase
         $this->postJson("/api/me/exit/{$id}/handover/sign", ['as' => 'manager'])->assertOk();
         $this->postJson("/api/me/exit/{$id}/clearance/manager/stamps", ['state' => 'none'])->assertOk();
         $this->postJson("/api/me/exit/{$id}/clearance/finance/loans", ['state' => 'none'])->assertForbidden();   // ليست جهته
+        $this->postJson("/api/me/exit/{$id}/clearance/manager/sign")->assertConflict()->assertJsonPath('code', 'section_incomplete');   // F-05 لم تُصادق من HR
         $this->login('hr@uniqueness.sy');
-        $this->postJson("/api/hr/offboarding/{$id}/clearance/manager/sign")->assertConflict()->assertJsonPath('code', 'section_incomplete');   // F-05 لم تُصادق من HR
+        $this->postJson("/api/hr/offboarding/{$id}/clearance/manager/sign")->assertForbidden();   // للموظف مدير ← توقيعه هو
         $this->postJson("/api/hr/offboarding/{$id}/handover/sign", ['as' => 'hr'])->assertOk()->assertJsonPath('data.handover.done', true);
         $this->login('alaa.sheikhani@uniqueness.sy');
         $this->postJson("/api/me/exit/{$id}/clearance/manager/sign")->assertOk();
@@ -163,13 +164,22 @@ class ExitTest extends TestCase
         $assets = collect($full['clearance'])->firstWhere('key', 'admin')['items'][0];
         $this->assertSame('assets', $assets['auto']);
         $this->assertCount(2, $assets['pending']);
+        // فصل المهام (2.6): الموارد البشرية لا توقّع عن التقنية ولا عن المالية؛ كل جهة من حساب صاحبها
+        $this->postJson("/api/hr/offboarding/{$id}/clearance/it/devices", ['state' => 'none'])->assertForbidden();
+        $this->postJson("/api/hr/offboarding/{$id}/clearance/finance/loans", ['state' => 'none'])->assertForbidden();
+        $who = ['it' => 'admin@uniqueness.sy', 'legal' => User::whereHas('roles', fn ($q) => $q->where('key', 'executive'))->where('company_id', $samer->company_id)->value('email'), 'admin' => 'hr@uniqueness.sy', 'hr' => 'hr@uniqueness.sy'];
         foreach (['it' => ['devices', 'accounts', 'backup'], 'legal' => ['powers'], 'admin' => ['mobile', 'internet', 'vehicle', 'keys'], 'hr' => ['leave', 'health', 'id_card', 'grants']] as $sec => $items) {
-            foreach ($items as $it) $this->postJson("/api/hr/offboarding/{$id}/clearance/{$sec}/{$it}", ['state' => 'none'])->assertOk();
+            $this->login($who[$sec]);
+            // للموظف رصيد إجازات متبقٍ ← لا يُسجَّل «لا يوجد» (2.9)
+            if ($sec === 'hr') $this->postJson("/api/hr/offboarding/{$id}/clearance/hr/leave", ['state' => 'none'])->assertUnprocessable()->assertJsonPath('code', 'leave_remaining');
+            foreach ($items as $it) $this->postJson("/api/hr/offboarding/{$id}/clearance/{$sec}/{$it}", ['state' => $it === 'leave' ? 'done' : 'none'])->assertOk();
         }
+        $this->login('hr@uniqueness.sy');
         $this->postJson("/api/hr/offboarding/{$id}/clearance/admin/assets", ['state' => 'done'])->assertConflict()->assertJsonPath('code', 'auto_item');
         $this->postJson("/api/hr/offboarding/{$id}/clearance/admin/sign")->assertConflict()->assertJsonPath('code', 'section_incomplete');
         foreach ($assets['pending'] as $a) $this->postJson("/api/hr/custody/{$a['id']}/return", ['condition' => 'good'])->assertOk();
-        foreach (['it', 'legal', 'admin', 'hr'] as $sec) $this->postJson("/api/hr/offboarding/{$id}/clearance/{$sec}/sign")->assertOk();
+        $this->postJson("/api/hr/offboarding/{$id}/certificate")->assertConflict()->assertJsonPath('code', 'not_closed');   // 2.2
+        foreach (['it', 'legal', 'admin', 'hr'] as $sec) { $this->login($who[$sec]); $this->postJson("/api/hr/offboarding/{$id}/clearance/{$sec}/sign")->assertOk(); }
         $this->login('basel.atassi@uniqueness.sy');   // المالية
         $this->postJson("/api/hr/offboarding/{$id}/clearance/finance/work_advances", ['state' => 'none'])->assertOk();
         $this->postJson("/api/hr/offboarding/{$id}/clearance/finance/personal_advances", ['state' => 'none'])->assertOk();
@@ -179,12 +189,16 @@ class ExitTest extends TestCase
         $this->assertMatchesRegularExpression('#^HR-\d+/2026$#', $f['clearance_no']);   // براءة الذمة F-04
 
         // الإغلاق: في آخر يوم (بعد الإعفاء من الإخطار) وبعد مقابلة الخروج
+        Carbon::setTestNow(now()->addMinutes(2));   // الساعة مجمّدة: نتجاوز حد محاولات الدخول في الدقيقة
         $this->login('hr@uniqueness.sy');
         $this->postJson("/api/hr/offboarding/{$id}/waive", ['note' => 'إعفاء بموافقة المدير', 'last_day' => '2026-10-12'])->assertOk();
         $this->postJson("/api/hr/offboarding/{$id}/close")->assertConflict()->assertJsonPath('code', 'exit_interview_required');
-        $this->postJson("/api/hr/offboarding/{$id}/exit", ['answers' => ['why' => 'فرصة أفضل'], 'rating' => 4, 'would_return' => true, 'rehire' => false, 'noncompete' => true, 'rights' => true])
+        $this->postJson("/api/hr/offboarding/{$id}/exit", ['answers' => [], 'rating' => 4, 'would_return' => true, 'rehire' => true, 'noncompete' => true, 'rights' => true])
+            ->assertUnprocessable()->assertJsonPath('code', 'answers_required');   // لا مقابلة فارغة (2.5)
+        $answers = collect(\App\Support\Settings::DEFAULTS['offboarding']['questions'])->mapWithKeys(fn ($q) => [$q['key'] => 'إجابة'])->all();
+        $this->postJson("/api/hr/offboarding/{$id}/exit", ['answers' => $answers, 'rating' => 4, 'would_return' => true, 'rehire' => false, 'noncompete' => true, 'rights' => true])
             ->assertUnprocessable()->assertJsonPath('code', 'rehire_reason_required');
-        $this->postJson("/api/hr/offboarding/{$id}/exit", ['answers' => ['why' => 'فرصة أفضل'], 'rating' => 4, 'would_return' => true, 'rehire' => true, 'noncompete' => true, 'rights' => true])->assertOk();
+        $this->postJson("/api/hr/offboarding/{$id}/exit", ['answers' => $answers, 'rating' => 4, 'would_return' => true, 'rehire' => true, 'noncompete' => true, 'rights' => true])->assertOk();
         $this->unlockSalaries();
         $c = $this->postJson("/api/hr/offboarding/{$id}/close")->assertOk()->json('data');
         $this->assertSame('closed', $c['status']);

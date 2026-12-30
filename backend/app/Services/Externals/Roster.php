@@ -41,11 +41,11 @@ class Roster
         if (! empty($f['years'])) $q->where('years', '>=', (int) $f['years']);
         if (! empty($f['level'])) $q->where('level', $f['level']);
         if (! empty($f['country'])) $q->where('country', $f['country']);
-        if (! empty($f['city'])) $q->where('city', 'ilike', '%'.$f['city'].'%');
+        if (! empty($f['city'])) $q->where('city', 'ilike', \App\Support\Like::of($f['city']));
         if (! empty($f['language'])) $q->whereJsonContains('languages', $f['language']);
         if (! empty($f['available'])) $q->where(fn ($w) => $w->where('available', 'now')->orWhere(fn ($x) => $x->where('available', 'from')->where('available_from', '<=', now()->toDateString())));
         if (! empty($f['rating'])) $q->where('avg_rating', '>=', (float) $f['rating']);
-        if (! empty($f['q'])) { $t = '%'.$f['q'].'%'; $q->where(fn ($w) => $w->where('name', 'ilike', $t)->orWhere('name_en', 'ilike', $t)->orWhere('projects', 'ilike', $t)->orWhereRaw('keywords::text ilike ?', [$t])->orWhereRaw('sectors::text ilike ?', [$t])); }
+        if (! empty($f['q'])) { $t = \App\Support\Like::of($f['q']); $q->where(fn ($w) => $w->where('name', 'ilike', $t)->orWhere('name_en', 'ilike', $t)->orWhere('projects', 'ilike', $t)->orWhereRaw('keywords::text ilike ?', [$t])->orWhereRaw('sectors::text ilike ?', [$t])); }
         return $q->orderByRaw('avg_rating desc nulls last')->orderByRaw('last_engaged_at desc nulls last')->orderBy('id');
     }
 

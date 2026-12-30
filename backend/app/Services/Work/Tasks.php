@@ -12,13 +12,15 @@ use App\Services\People\Directory;
 use App\Support\L;
 use App\Support\Notify;
 use App\Support\Perm;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 /**
- * إدارة المهام (ملاحظتا 61/62): المدير يكلّف فريقه (صلاحية «المهام» بنطاقها)، وكل موظف يضيف مهامه الخاصة.
+ * إدارة المهام (ملاحظتا 61/62): المدير يكلّف موظفاً أو أكثر من فريقه (صلاحية «المهام» بنطاقها)؛ ومن يضيف مهمة لنفسه تحدده السياسة (افتراضياً المدراء).
  * المسار: جديدة ← قيد التنفيذ ← بانتظار الاعتماد (يرسلها المكلَّف) ← منجزة (يعتمدها المكلِّف) أو تُعاد للتنفيذ؛
- * المهمة الذاتية تُنجز مباشرة. عند الإنجاز تُضاف نقاط حسب الأولوية (ونصفها عند التأخر — من الإعدادات).
+ * المهمة الذاتية تُنجز مباشرة (وبلا نقاط افتراضياً). عند الإنجاز تُضاف نقاط حسب الأولوية، وجزء منها فقط عند التسليم بعد الموعد.
  */
 class Tasks
 {
@@ -34,7 +36,33 @@ class Tasks
         return $t->employee_id === $u->employee_id || $t->created_by === $u->id || (Perm::can($u, 'tasks') && Directory::scoped($u, 'tasks')->whereKey($t->employee_id)->exists());
     }
 
-    public function save(?WorkTask $t, array $in, User $by): WorkTask
+    /** من يضيف مهمة لنفسه: المدراء (من يملك تكليف غيره)، أو الجميع، أو لا أحد — من سياسة المهام */
+    public static function canSelf(User $u): bool
+    {
+        return $u->employee_id && match (Points::config()['self_tasks']) { 'everyone' => true, 'managers' => Perm::can($u, 'tasks', 'create'), default => false };
+    }
+
+    /** تكليف موظف أو أكثر بالمهمة نفسها: لكل موظف نسخته وتقدّمه واعتماده ونقاطه، ويجمعها group_id @return WorkTask[] */
+    public function assign(array $in, User $by): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', is_array($in['employee_ids'] ?? null) ? $in['employee_ids'] : [$in['employee_id'] ?? 0]))));
+        if (! $ids) throw ApiException::field('employee_id', L::t('اختر موظفاً واحداً على الأقل.', 'Choose at least one employee.'), 'required');
+        if (count($ids) > 200) throw ApiException::field('employee_id', L::t('أقصى عدد في التكليف الواحد 200 موظف.', 'At most 200 employees per assignment.'), 'too_many');
+        $group = count($ids) > 1 ? (string) Str::uuid() : null;
+        return DB::transaction(fn () => array_map(fn ($id) => $this->save(null, ['employee_id' => $id] + $in, $by, $group), $ids));
+    }
+
+    /** تعديل كل النسخ المفتوحة من مهمة مشتركة */
+    public function updateGroup(WorkTask $t, array $in, User $by): WorkTask
+    {
+        return DB::transaction(function () use ($t, $in, $by) {
+            foreach ($t->group_id ? WorkTask::where('group_id', $t->group_id)->where('id', '!=', $t->id)->whereNotIn('status', ['done', 'cancelled'])->get() : [] as $s)
+                if (self::canManage($by, $s)) $this->save($s, $in, $by);
+            return $this->save($t, $in, $by);
+        });
+    }
+
+    public function save(?WorkTask $t, array $in, User $by, ?string $group = null): WorkTask
     {
         if ($t && in_array($t->status, ['done', 'cancelled'], true)) throw new ApiException(L::t('المهمة مغلقة.', 'The task is closed.'), 'task_closed', 409);
         $d = Validator::make($in, [
@@ -45,11 +73,13 @@ class Tasks
         $emp = $t?->employee_id ?? (int) $d['employee_id'];
         if (! $t) {
             $self = $emp === $by->employee_id;
+            if ($self && ! self::canSelf($by)) throw ApiException::field('employee_id', L::t('إضافة مهمة لنفسك غير متاحة لك؛ يكلّفك بها مديرك.', 'You cannot assign a task to yourself; your manager assigns it.'), 'self_task_off');
             if (! $self && ! (Perm::can($by, 'tasks', 'create') && Directory::scoped($by, 'tasks')->whereKey($emp)->exists())) {
                 throw ApiException::field('employee_id', L::t('الموظف خارج نطاقك.', 'This employee is outside your scope.'), 'out_of_scope');
             }
             if (! Employee::current()->whereKey($emp)->exists()) throw ApiException::field('employee_id', L::t('الموظف غير موجود.', 'Unknown employee.'), 'unknown');
         }
+        if (empty($d['due_on']) && Points::config()['due_required']) throw ApiException::field('due_on', L::t('حدّد الموعد النهائي؛ فعليه يُحسب التأخر.', 'Set the due date; lateness is measured against it.'), 'required');
         if (! empty($d['kpi_id']) && ! Kpi::whereKey($d['kpi_id'])->exists()) throw ApiException::field('kpi_id', L::t('المؤشر غير موجود.', 'Unknown KPI.'), 'unknown');
         $row = ['title' => trim($d['title']), 'description' => trim((string) ($d['description'] ?? '')) ?: null, 'priority' => $d['priority'], 'due_on' => $d['due_on'] ?? null, 'kpi_id' => $d['kpi_id'] ?? null];
         if ($t) {
@@ -57,7 +87,7 @@ class Tasks
             $t->update($row);
             return $t;
         }
-        $t = WorkTask::create($row + ['employee_id' => $emp, 'created_by' => $by->id, 'status' => 'todo']);
+        $t = WorkTask::create($row + ['employee_id' => $emp, 'created_by' => $by->id, 'status' => 'todo', 'group_id' => $group]);
         if ($emp !== $by->employee_id && ($uid = User::where('employee_id', $emp)->value('id'))) {
             Notify::user($uid, "مهمة جديدة من {$by->displayName('ar')}: «{$t->title}»".($t->due_on ? " — قبل {$t->due_on->toDateString()}" : ''), "New task from {$by->displayName('en')}: «{$t->title}»", 'tasks');
         }
@@ -123,9 +153,16 @@ class Tasks
     private function complete(WorkTask $t, User $by): void
     {
         $t->loadMissing('employee');
-        $late = $t->due_on && now()->toDateString() > $t->due_on->toDateString();
-        $t->update(['status' => 'done', 'progress' => 100, 'completed_at' => now(), 'approved_by' => $by->id]);
-        $pts = Points::award($t->employee, Points::forTask($t->priority, $late), 'task', $t->id, "إنجاز مهمة: {$t->title}", "Task done: {$t->title}", $by->id);
+        // التأخر بيوم تسليم الموظف لا بيوم اعتماد المدير
+        $day = ($t->status === 'review' && $t->submitted_at ? $t->submitted_at : now())->toDateString();
+        $late = $t->due_on && $day > $t->due_on->toDateString();
+        $cfg = Points::config();
+        $self = $t->created_by && $t->created_by === User::where('employee_id', $t->employee_id)->value('id');
+        $base = $self && ! $cfg['self_points'] ? 0 : Points::forTask($t->priority, false);
+        $give = $base ? Points::forTask($t->priority, $late) : 0;
+        $t->update(['status' => 'done', 'progress' => 100, 'completed_at' => now(), 'approved_by' => $by->id, 'late' => $late, 'points_base' => $cfg['enabled'] ? $base : 0]);
+        [$ar, $en] = $late ? [" — سُلّمت بعد موعدها ({$give} من {$base})", " — delivered late ({$give} of {$base})"] : ['', ''];
+        $pts = Points::award($t->employee, $give, 'task', $t->id, "إنجاز مهمة: {$t->title}{$ar}", "Task done: {$t->title}{$en}", $by->id);
         if ($pts) $t->update(['points' => $pts]);
         if ($by->employee_id !== $t->employee_id && ($uid = User::where('employee_id', $t->employee_id)->value('id'))) Notify::user($uid, "اعتُمد إنجاز المهمة «{$t->title}»", "Task «{$t->title}» approved as done", 'tasks');
     }
@@ -153,7 +190,10 @@ class Tasks
             'employee' => $e ? ['id' => $e->id, 'code' => $e->code, 'name' => ['ar' => $e->name, 'en' => $e->name_en]] : null,
             'by' => $t->creator ? ['ar' => $t->creator->displayName('ar'), 'en' => $t->creator->displayName('en')] : null, 'self' => $t->created_by && $t->creator?->employee_id === $t->employee_id,
             'kpi' => $t->kpi ? ['id' => $t->kpi->id, 'ar' => $t->kpi->name_ar, 'en' => $t->kpi->name_en ?: $t->kpi->name_ar] : null,
-            'points' => $t->points, 'created_at' => $t->created_at?->toIso8601String(), 'completed_at' => $t->completed_at?->toIso8601String(), 'close_note' => $t->close_note,
+            'points' => $t->points, 'points_base' => $t->points_base, 'late' => (bool) $t->late,
+            'group' => $t->group_id && $t->relationLoaded('siblings') ? ['total' => $t->siblings->count(), 'done' => $t->siblings->where('status', 'done')->count(),
+                'people' => $t->siblings->map(fn ($s) => ['name' => ['ar' => $s->employee?->name, 'en' => $s->employee?->name_en], 'status' => $manage ? $s->status : null, 'progress' => $manage ? $s->progress : null])->values()] : null,
+            'created_at' => $t->created_at?->toIso8601String(), 'completed_at' => $t->completed_at?->toIso8601String(), 'close_note' => $t->close_note,
             'comments' => $full ? $t->comments->map(fn ($c) => ['id' => $c->id, 'body' => $c->body, 'at' => $c->created_at?->toIso8601String(),
                 'by' => $c->user ? ['ar' => $c->user->displayName('ar'), 'en' => $c->user->displayName('en')] : null])->values() : null,
             'comments_count' => $t->comments_count ?? null,

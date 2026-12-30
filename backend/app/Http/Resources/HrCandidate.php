@@ -55,6 +55,8 @@ class HrCandidate
             'offer' => $o ? ['title' => $o->title, 'contract' => $o->contract, 'currency' => $o->currency, 'basic' => $pay ? $o->basic : null, 'housing' => $pay ? $o->housing : null, 'transport' => $pay ? $o->transport : null, 'fuel' => $pay ? $o->fuel : null,
                 'masked' => ! $pay, 'total' => $pay ? $o->total() : null, 'leave_days' => $o->leave_days, 'start_date' => $o->start_date?->toDateString(), 'issued_at' => $o->issued_at?->toIso8601String(), 'status' => $o->status,
                 'responded_at' => $o->responded_at?->toIso8601String(), 'note' => $o->note, 'signature' => MyApplicationResource::dataUrl($o->signature)] : null,
+            // مسار اعتماد العرض قبل إرساله (1.12)
+            'offer_approval' => $o && in_array($o->status, ['pending_approval', 'returned'], true) && ($oa = \App\Models\OfferApproval::where('candidate_id', $c->id)->latest('id')->first()) ? ['over' => $oa->over_budget, 'status' => $oa->status, 'steps' => \App\Services\Workflow\Workflow::steps($oa)] : null,
             'appointment' => $ap ? self::appointment($ap, $c, $viewer) : null,
             'keep_cv' => $c->keep_cv, 'cv_status' => $c->cv_status,
             'test_detail' => self::test($c),

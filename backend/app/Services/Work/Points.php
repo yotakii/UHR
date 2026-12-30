@@ -20,7 +20,7 @@ class Points
         $d = Settings::DEFAULTS['points'];
         $s = Settings::get('points') ?? [];
         $out = array_merge($d, array_intersect_key($s, $d));
-        foreach (['task', 'review'] as $k) $out[$k] = array_merge($d[$k], array_intersect_key($s[$k] ?? [], $d[$k]));
+        foreach (['task', 'review', 'about'] as $k) $out[$k] = array_merge($d[$k], array_intersect_key($s[$k] ?? [], $d[$k]));
         return $out;
     }
 
@@ -37,12 +37,12 @@ class Points
         return $points;
     }
 
-    /** نقاط المهمة حسب أولويتها، ومضروبة بمعامل التأخر إن أُنجزت بعد موعدها */
+    /** نقاط المهمة حسب أولويتها، ومضروبة بمعامل التأخر إن سُلّمت بعد موعدها (الكسر يُحذف كي يظهر الخصم دائماً) */
     public static function forTask(string $priority, bool $late): int
     {
         $c = self::config();
         $p = (int) ($c['task'][$priority] ?? 0);
-        return (int) round($late ? $p * (float) $c['late_factor'] : $p);
+        return $late ? (int) floor(round($p * (float) $c['late_factor'], 4)) : $p;
     }
 
     /** نقاط المؤشر حسب نسبة التحقيق */

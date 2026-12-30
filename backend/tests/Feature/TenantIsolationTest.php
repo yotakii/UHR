@@ -103,7 +103,7 @@ class TenantIsolationTest extends TestCase
             $c = \App\Models\Community::where('kind', 'company')->firstOrFail();
             $post = $space->create($u, ['community_id' => $c->id, 'kind' => 'post', 'body' => 'منشور داخلي للفرادة'], []);
             $hr = User::where('email', 'hr@uniqueness.sy')->firstOrFail();
-            $task = app(\App\Services\Work\Tasks::class)->save(null, ['title' => 'مهمة سرية', 'employee_id' => $u->employee_id, 'priority' => 'normal'], $hr);
+            $task = app(\App\Services\Work\Tasks::class)->save(null, ['title' => 'مهمة سرية', 'employee_id' => $u->employee_id, 'priority' => 'normal', 'due_on' => now()->addDays(5)->toDateString()], $hr);
             $kpi = app(\App\Services\Work\Kpis::class)->save(null, ['scope' => 'company', 'name_ar' => 'مؤشر الفرادة', 'unit' => 'count', 'target' => 10, 'direction' => 'higher', 'period' => 'month'], $hr);
             $msg = \App\Models\AssistantMessage::create(['user_id' => $u->id, 'role' => 'assistant', 'text' => 'رد', 'data' => ['action' => ['kind' => 'leave', 'status' => 'pending', 'fields' => [], 'errors' => [], 'warnings' => [], 'info' => [], 'digest' => 'x', 'expires_at' => now()->addHour()->toIso8601String(), 'result' => null]]]);
             return [$post, $task, $kpi, $msg];

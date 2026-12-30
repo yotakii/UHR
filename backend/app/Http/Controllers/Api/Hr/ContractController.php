@@ -47,7 +47,7 @@ class ContractController extends Controller
             ->when($request->query('kind'), fn ($x, $k) => $x->where('kind', $k));
         $st = $request->query('status', 'open');
         if ($st === 'open') $q->where('status', '!=', 'closed'); elseif ($st !== 'all') $q->where('status', $st);
-        if ($s = trim((string) $request->query('q'))) $q->where(fn ($w) => $w->where('ref_no', 'ilike', "%{$s}%")->orWhereHas('employee', fn ($e) => $e->where('name', 'ilike', "%{$s}%")->orWhere('code', 'ilike', "%{$s}%")));
+        if ($s = trim((string) $request->query('q'))) $q->where(fn ($w) => $w->where('ref_no', 'ilike', \App\Support\Like::of($s))->orWhereHas('employee', fn ($e) => $e->where('name', 'ilike', \App\Support\Like::of($s))->orWhere('code', 'ilike', \App\Support\Like::of($s))));
         return response()->json(['data' => $q->orderBy('due_on')->limit(300)->get()->map(fn ($k) => ContractCases::row($k, $request->user()))]);
     }
 
@@ -96,7 +96,7 @@ class ContractController extends Controller
             ->when($request->query('status'), fn ($x, $s) => $s === 'live' ? $x->whereIn('status', Contract::LIVE) : $x->where('status', $s))
             ->when($request->query('type'), fn ($x, $t) => $x->where('contract_type_id', $t))
             ->when($request->query('employee'), fn ($x, $e) => $x->where('employee_id', $e));
-        if ($s = trim((string) $request->query('q'))) $q->where(fn ($w) => $w->where('ref_no', 'ilike', "%{$s}%")->orWhereHas('employee', fn ($e) => $e->where('name', 'ilike', "%{$s}%")->orWhere('code', 'ilike', "%{$s}%")));
+        if ($s = trim((string) $request->query('q'))) $q->where(fn ($w) => $w->where('ref_no', 'ilike', \App\Support\Like::of($s))->orWhereHas('employee', fn ($e) => $e->where('name', 'ilike', \App\Support\Like::of($s))->orWhere('code', 'ilike', \App\Support\Like::of($s))));
         return response()->json(['data' => $q->orderByDesc('starts_on')->limit(500)->get()->map(fn ($c) => Contracts::row($c, $request->user()))]);
     }
 

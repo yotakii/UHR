@@ -21,14 +21,14 @@ export function MyResignation({ base }: { base: string }) {
   const printIdx = parts.indexOf('print')
   if (!d) return <div className="max-w-[1000px] mx-auto"><Panel><Empty title={q.isError ? L('تعذّر التحميل', 'Could not load') : L('جارٍ التحميل…', 'Loading…')} /></Panel></div>
   if (printIdx > 0) {
-    const id = Number(parts[printIdx - 1]); const r = [d.data, ...d.receiving, ...d.team].find(x => x?.id === id)
+    const id = Number(parts[printIdx - 1]); const r = [d.data, d.leaving, ...d.receiving, ...d.team].find(x => x?.id === id)
     const Back = lang === 'ar' ? ArrowRight : ArrowLeft
     return <div className="max-w-[900px] mx-auto space-y-3"><a href={base} className="inline-flex items-center gap-1.5 text-[13.5px] text-ink-2" data-noprint><Back size={15} />{L('رجوع', 'Back')}</a>
       {r ? <ExitDoc r={r} form={parts[printIdx + 1] as PrintForm} company={d.company} lists={d.lists} /> : <Panel><Empty title={L('غير متاح', 'Not available')} /></Panel>}</div>
   }
   const mine = d.data && !['rejected', 'cancelled'].includes(d.data.status) ? d.data : null
   return <div className="max-w-[1000px] mx-auto space-y-5">
-    {mine ? <Follow r={mine} d={d} base={base} /> : <ResignForm d={d} last={d.data} />}
+    {d.leaving ? <Leaving r={d.leaving} d={d} /> : mine ? <Follow r={mine} d={d} base={base} /> : <ResignForm d={d} last={d.data} />}
     {d.receiving.length > 0 && <Panel title={L('مهام تستلمها من زملاء', 'Tasks you are receiving')}>{d.receiving.map(r => <div key={r.id} className="mb-4 last:mb-0">
       <div className="text-[14px] font-semibold mb-2">{r.employee ? bi(r.employee.name, lang) : ''} — {L('آخر يوم', 'last day')} {fmtDate(r.last_day, lang)}</div>
       <Receiver r={r} /></div>)}</Panel>}
@@ -92,7 +92,7 @@ function Follow({ r, d, base }: { r: ExitFull; d: MyExit; base: string }) {
       </div>
     </Panel>
     {(r.status === 'clearance' || r.status === 'closed') && <>
-      <HandoverPanel r={r} canEdit={r.can.handover} colleagues={d.colleagues} onSave={v => run('handover', v as unknown as Record<string, unknown>, 'PUT')} sign={as => run('handover/sign', { as })} signAs={['employee']} />
+      <HandoverPanel r={r} canEdit={r.can.handover} colleagues={d.colleagues} onSave={v => run('handover', v as unknown as Record<string, unknown>, 'PUT')} sign={as => run('handover/sign', { as })} />
       <ClearancePanel r={r} mark={() => Promise.resolve()} sign={() => Promise.resolve()} />
       {(r.settlement || r.settlement_masked) && <Panel title={L('المخالصة النهائية (تقديرية)', 'Final settlement (estimate)')} sub="F-33">{r.settlement ? <SettlementTable s={r.settlement} /> : <ProtectedBlock masked>{null}</ProtectedBlock>}</Panel>}
     </>}
@@ -104,10 +104,22 @@ function Follow({ r, d, base }: { r: ExitFull; d: MyExit; base: string }) {
   </>
 }
 
+/** إنهاء عقد معتمد: الموظف يدخل جدول مهامه ويوقّع تعهد التسليم من حسابه (1.9) */
+function Leaving({ r, d }: { r: ExitFull; d: MyExit }) {
+  const L = useL(); const lang = useLang()
+  const act = useMyExitAction()
+  return <>
+    <PageHead title={L('إنهاء الخدمة — تسليم المهام', 'End of service — handover')} sub={<>{r.ref_no} · {L('آخر يوم عمل', 'Last working day')}: {fmtDate(r.last_day, lang)}</>} />
+    <p className="text-[13.5px] text-ink-2">{L('يرجى إدخال جدول تسليم المهام وتوقيعه، وتسليم العهد إلى الشؤون الإدارية قبل آخر يوم عمل.', 'Please fill in and sign the handover list and return your custody before the last working day.')}</p>
+    <HandoverPanel r={r} canEdit={r.can.handover} colleagues={d.colleagues} onSave={v => act.mutateAsync({ id: r.id, path: 'handover', body: v as unknown as Record<string, unknown>, method: 'PUT' })} sign={as => act.mutateAsync({ id: r.id, path: 'handover/sign', body: { as } })} />
+    <ClearancePanel r={r} mark={() => Promise.resolve()} sign={() => Promise.resolve()} />
+  </>
+}
+
 function Receiver({ r }: { r: ExitFull }) {
   const L = useL()
   const act = useMyExitAction()
-  return <HandoverPanel r={r} canEdit={false} colleagues={[]} onSave={() => Promise.resolve()} sign={as => act.mutateAsync({ id: r.id, path: 'handover/sign', body: { as } }).then(() => toast(L('سُجّل إقرارك', 'Acknowledged')))} signAs={['receiver']} />
+  return <HandoverPanel r={r} canEdit={false} colleagues={[]} onSave={() => Promise.resolve()} sign={as => act.mutateAsync({ id: r.id, path: 'handover/sign', body: { as } }).then(() => toast(L('سُجّل إقرارك', 'Acknowledged')))} />
 }
 
 /** المدير: طلبات خروج فريقه — مصادقة F-05 وجهة «إدارة الموظف» في F-07 */
@@ -119,7 +131,7 @@ function TeamExits({ d, base }: { d: MyExit; base: string }) {
       <div className="flex flex-wrap items-center gap-2 text-[14px]"><b>{r.employee ? bi(r.employee.name, lang) : ''}</b><ExitBadge s={r.status} kind={r.kind} /><span className="text-ink-3">{L('آخر يوم', 'last day')} {fmtDate(r.last_day, lang)}</span>
         <PrintLinks r={r} href={f => `${base}/${r.id}/print/${f}`} /></div>
       {r.status === 'clearance' && <>
-        <HandoverPanel r={r} canEdit={false} colleagues={[]} onSave={() => Promise.resolve()} sign={as => act.mutateAsync({ id: r.id, path: 'handover/sign', body: { as } })} signAs={['manager']} />
+        <HandoverPanel r={r} canEdit={false} colleagues={[]} onSave={() => Promise.resolve()} sign={as => act.mutateAsync({ id: r.id, path: 'handover/sign', body: { as } })} />
         <ClearancePanel r={r} mark={(s, i, b) => act.mutateAsync({ id: r.id, path: `clearance/${s}/${i}`, body: b })} sign={s => act.mutateAsync({ id: r.id, path: `clearance/${s}/sign` })} />
       </>}
     </div>)}

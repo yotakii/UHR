@@ -31,7 +31,7 @@ export function ExitSettings() {
       <ListEditor title={L('أسباب الفصل (F-03)', 'Dismissal reasons (F-03)')} rows={v.dismissal_reasons} onChange={x => setV({ ...v, dismissal_reasons: x })} locked={['other']} />
       <ListEditor title={L('أسئلة الاستبيان ومقابلة الخروج', 'Survey & exit-interview questions')} rows={v.questions} onChange={x => setV({ ...v, questions: x })} />
     </div>
-    <Panel title={L('جهات تسليم العهدة F-07 وبنودها', 'Clearance F-07 sections and items')} sub={L('كل جهة توقّعها أدوارها (والموارد البشرية دائماً). البنود الآلية تكتمل من النظام.', 'Each section is signed by its role (and HR). Automatic items complete from the system.')}>
+    <Panel title={L('جهات تسليم العهدة F-07 وبنودها', 'Clearance F-07 sections and items')} sub={L('كل جهة يوقّعها صاحب دورها فقط؛ تنوب الموارد البشرية حيث لا يوجد صاحب دور (يُضبط من «قواعد الخروج»). البنود الآلية تكتمل من النظام.', 'Each section is signed by its role (and HR). Automatic items complete from the system.')}>
       <div className="space-y-3">{v.sections.map((s, i) => <SectionEditor key={i} s={s} onChange={x => setV({ ...v, sections: v.sections.map((y, j) => j === i ? x : y) })}
         onRemove={v.sections.length > 1 ? () => setV({ ...v, sections: v.sections.filter((_, j) => j !== i) }) : undefined} />)}</div>
       {v.sections.length < 12 && <Btn size="sm" className="mt-3" icon={<Plus size={14} />} onClick={() => setV({ ...v, sections: [...v.sections, { key: `section_${Date.now().toString(36)}`, ar: '', en: '', role: 'hr_director', items: [{ key: 'item_1', ar: '', en: '' }] }] })}>{L('جهة أخرى', 'Another section')}</Btn>}

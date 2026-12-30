@@ -216,7 +216,7 @@ class TrainingController extends Controller
         $rows = TdNeed::when($scope, fn ($q) => $q->where(fn ($w) => $w->whereIn('employee_id', $scope)->orWhere('created_by', $u->id)))
             ->when(($f['status'] ?? null) === 'open', fn ($q) => $q->whereIn('status', ['suggested', 'submitted']), fn ($q) => $q->when($f['status'] ?? null, fn ($w, $v) => $w->where('status', $v)))
             ->when($f['source'] ?? null, fn ($q, $v) => $q->where('source', $v))->when($f['department'] ?? null, fn ($q, $v) => $q->where('department_id', $v))->when($f['path'] ?? null, fn ($q, $v) => $q->where('path', $v))
-            ->when($f['q'] ?? null, fn ($q, $v) => $q->where(fn ($w) => $w->where('title', 'ilike', "%{$v}%")->orWhere('ref', 'ilike', "%{$v}%")))->orderByDesc('score')->latest('id')->limit(300)->get();
+            ->when($f['q'] ?? null, fn ($q, $v) => $q->where(fn ($w) => $w->where('title', 'ilike', \App\Support\Like::of($v))->orWhere('ref', 'ilike', \App\Support\Like::of($v))))->orderByDesc('score')->latest('id')->limit(300)->get();
         return response()->json(['data' => $rows->map(fn ($n) => self::needRow($n)), 'groups' => Td::manages($u) ? Needs::groups() : []]);
     }
 
@@ -352,7 +352,7 @@ class TrainingController extends Controller
         $f = $r->validate(['status' => ['nullable', 'string'], 'from' => ['nullable', 'date'], 'to' => ['nullable', 'date'], 'q' => ['nullable', 'string']]);
         $rows = TdSession::when(($f['status'] ?? null) === 'open', fn ($q) => $q->whereNotIn('status', ['closed', 'cancelled']), fn ($q) => $q->when($f['status'] ?? null, fn ($w, $v) => $w->where('status', $v)))
             ->when($f['from'] ?? null, fn ($q, $v) => $q->where('ends_on', '>=', $v))->when($f['to'] ?? null, fn ($q, $v) => $q->where('starts_on', '<=', $v))
-            ->when($f['q'] ?? null, fn ($q, $v) => $q->where(fn ($w) => $w->where('title', 'ilike', "%{$v}%")->orWhere('ref', 'ilike', "%{$v}%")))->orderByDesc('starts_on')->limit(200)->get();
+            ->when($f['q'] ?? null, fn ($q, $v) => $q->where(fn ($w) => $w->where('title', 'ilike', \App\Support\Like::of($v))->orWhere('ref', 'ilike', \App\Support\Like::of($v))))->orderByDesc('starts_on')->limit(200)->get();
         return response()->json(['data' => $rows->map(fn ($s) => self::sessionRow($s))]);
     }
 

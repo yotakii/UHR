@@ -55,7 +55,7 @@ class ExternalController extends Controller
         } else {
             $rows = $this->scope($r)->whereNotIn('kind', ['expert', 'consultant'])->with(['category', 'supervisor:id,name,name_en', 'location', 'department'])
                 ->when($f['kind'] ?? null, fn ($q, $v) => $q->where('kind', $v))->when($f['status'] ?? null, fn ($q, $v) => $q->where('status', $v))
-                ->when($f['q'] ?? null, fn ($q, $v) => $q->where(fn ($w) => $w->where('name', 'ilike', "%{$v}%")->orWhere('name_en', 'ilike', "%{$v}%")->orWhere('ref', 'ilike', "%{$v}%")->orWhere('email', 'ilike', "%{$v}%")))
+                ->when($f['q'] ?? null, fn ($q, $v) => $q->where(fn ($w) => $w->where('name', 'ilike', \App\Support\Like::of($v))->orWhere('name_en', 'ilike', \App\Support\Like::of($v))->orWhere('ref', 'ilike', \App\Support\Like::of($v))->orWhere('email', 'ilike', \App\Support\Like::of($v))))
                 ->latest('id')->limit(300)->get();
         }
         $hours = VolunteerLog::where('volunteer_logs.status', 'approved')->join('engagements', 'engagements.id', '=', 'volunteer_logs.engagement_id')->selectRaw('engagements.external_id, sum(hours) h')->groupBy('engagements.external_id')->pluck('h', 'external_id');
@@ -319,7 +319,7 @@ class ExternalController extends Controller
     {
         $f = $r->validate(['status' => ['nullable', 'string'], 'q' => ['nullable', 'string']]);
         $rows = Assignment::with(['expert', 'deliverables', 'rating'])->when($f['status'] ?? null, fn ($q, $v) => $v === 'open' ? $q->whereNotIn('status', ['closed', 'cancelled', 'terminated']) : $q->where('status', $v))
-            ->when($f['q'] ?? null, fn ($q, $v) => $q->where(fn ($w) => $w->where('title', 'ilike', "%{$v}%")->orWhere('ref', 'ilike', "%{$v}%")))->latest('id')->limit(200)->get();
+            ->when($f['q'] ?? null, fn ($q, $v) => $q->where(fn ($w) => $w->where('title', 'ilike', \App\Support\Like::of($v))->orWhere('ref', 'ilike', \App\Support\Like::of($v))))->latest('id')->limit(200)->get();
         return response()->json(['data' => $rows->map(fn ($a) => self::assignment($a, $r->user())), 'lookups' => self::lookups(), 'can' => self::can($r->user())]);
     }
 

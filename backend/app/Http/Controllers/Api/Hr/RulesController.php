@@ -43,7 +43,7 @@ class RulesController extends Controller
             'match' => ['sometimes', 'array'],
             'interview_bank' => ['sometimes', 'array'], 'interview_bank.questions' => ['present_with:interview_bank', 'array', 'max:40'], 'interview_bank.questions.*.ar' => ['required', 'string', 'max:300'], 'interview_bank.questions.*.en' => ['nullable', 'string', 'max:300'],
             'interview_bank.skills' => ['present_with:interview_bank', 'array', 'max:30'], 'interview_bank.skills.*.ar' => ['required', 'string', 'max:120'], 'interview_bank.skills.*.en' => ['nullable', 'string', 'max:120'],
-            'rules.offer_budget' => ['sometimes', 'in:approval,block,off'], 'rules.offer_needs_interview' => ['sometimes', 'boolean'],
+            'rules.offer_approval' => ['sometimes', 'boolean'], 'rules.offer_budget' => ['sometimes', 'in:approval,block,off'], 'rules.offer_needs_interview' => ['sometimes', 'boolean'],
         ]);
         $r = $d['rules'];
         if (! ($r['reject_max'] < $r['review_min'] && $r['review_min'] < $r['match_threshold'])) {

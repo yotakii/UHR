@@ -92,7 +92,7 @@ class Pipeline
     }
 
     /**
-     * F-29: إصدار العرض (أو تعديله بعد طلب المتقدم) وإرساله — المتقدم يرد من حسابه.
+     * F-29: إصدار العرض (أو تعديله بعد طلب المتقدم) — يعتمده أصحاب سلسلة «offer» أولاً ثم يُرسل للمتقدم تلقائياً (قاعدة offer_approval، تقرير العميل 1.12).
      * ملاحظة الاختبار 56: لا عرض دون مقابلة موصى بها (قاعدة offer_needs_interview)، والعرض فوق الحد الأعلى لراتب الشاغر
      * يُمنع أو ينتظر موافقة سلسلة offer_budget قبل أن يصل للمتقدم (قاعدة offer_budget)، مع مبرر مكتوب.
      */
@@ -119,18 +119,22 @@ class Pipeline
         if ($over && mb_strlen(trim((string) $reason)) < $min) {
             throw ApiException::field('reason', L::t("العرض يتجاوز ميزانية الشاغر — اكتب مبرر التجاوز ({$min} أحرف على الأقل) ليُرسل للموافقة.", "The offer exceeds the job’s budget — write a justification (at least {$min} characters) to send it for approval."), 'over_budget_reason');
         }
-        return DB::transaction(function () use ($c, $o, $by, $over, $total, $job, $reason) {
+        // المستويات: سلسلة اعتماد العروض، ومعها مستويات تجاوز الميزانية غير المكررة
+        $levels = \App\Support\Settings::rule('offer_approval') ? Workflow::chain('offer') : [];
+        if ($over) foreach (Workflow::chain('offer_budget') as $lv) if (! in_array($lv['role_key'], array_column($levels, 'role_key'), true)) $levels[] = $lv;
+        return DB::transaction(function () use ($c, $o, $by, $over, $total, $job, $reason, $levels) {
             $revised = (bool) $c->offer;
             // طلب موافقة سابق لم يُحسم يُلغى عند تعديل العرض
             foreach (OfferApproval::where('candidate_id', $c->id)->where('status', 'like', 'pending%')->get() as $old) {
                 \App\Models\RequestStep::where('subject_type', $old->getMorphClass())->where('subject_id', $old->id)->whereIn('status', ['pending', 'waiting'])->update(['status' => 'cancelled']);
                 $old->update(['status' => 'cancelled', 'decided_at' => now()]);
             }
-            $offer = Offer::updateOrCreate(['candidate_id' => $c->id], $o + ['issued_at' => now(), 'status' => $over ? 'pending_approval' : 'sent', 'responded_at' => null, 'note' => null, 'issued_by' => $by->id]);
-            if (! $over) { $this->sendOffer($c, $offer, $revised); return $offer; }
+            $offer = Offer::updateOrCreate(['candidate_id' => $c->id], $o + ['issued_at' => now(), 'status' => $levels ? 'pending_approval' : 'sent', 'responded_at' => null, 'note' => null, 'issued_by' => $by->id]);
+            if (! $levels) { $this->sendOffer($c, $offer, $revised); return $offer; }
             $ap = OfferApproval::create(['candidate_id' => $c->id, 'offer_id' => $offer->id, 'total' => $total, 'budget' => (float) $job->salary_max, 'currency' => $o['currency'],
-                'job_currency' => $job->currency, 'reason' => trim((string) $reason), 'status' => 'pending', 'requested_by' => $by->id]);
-            app(Workflow::class)->start($ap, null, Workflow::chain('offer_budget'), $by);
+                'job_currency' => $job->currency, 'reason' => trim((string) $reason) ?: null, 'over_budget' => $over, 'status' => 'pending', 'requested_by' => $by->id]);
+            app(Workflow::class)->start($ap, null, $levels, $by);
+            if (! $over) { $c->log('إعداد عرض العمل وإرساله للاعتماد — يصل للمرشح بعد اكتمال الموافقات', 'Job offer prepared and sent for approval — it reaches the applicant once fully approved', 'info', 'F-29'); return $offer; }
             $c->log('عرض العمل يتجاوز ميزانية الشاغر — أُرسل للموافقة قبل إرساله للمرشح: '.trim((string) $reason), 'The offer exceeds the job budget — sent for approval before reaching the applicant', 'warn', 'F-29');
             return $offer;
         });
@@ -142,14 +146,14 @@ class Pipeline
         $ap = app(Workflow::class)->decide($ap, $u, $approve, $note, false, function (OfferApproval $x) {
             $x->loadMissing(['candidate.jobOpening', 'candidate.user', 'offer']);
             $x->offer->update(['status' => 'sent', 'issued_at' => now()]);
-            $x->candidate->log('الموافقة على تجاوز ميزانية العرض', 'Over-budget offer approved', 'ok', 'F-29');
+            $x->candidate->log($x->over_budget ? 'اعتماد عرض العمل وتجاوز الميزانية' : 'اكتمل اعتماد عرض العمل', $x->over_budget ? 'Over-budget offer approved' : 'Job offer fully approved', 'ok', 'F-29');
             $this->sendOffer($x->candidate, $x->offer, false);
             Notify::user($x->requested_by, "وُوفق على عرض {$x->candidate->name} وأُرسل للمرشح", "The offer for {$x->candidate->name} was approved and sent", 'cand:'.$x->candidate_id);
         });
         if ($ap->status === 'rejected') {
             $ap->loadMissing(['candidate', 'offer']);
             $ap->offer->update(['status' => 'returned']);
-            $ap->candidate->log('رُفض تجاوز ميزانية العرض: '.trim((string) $note), 'Over-budget offer declined: '.trim((string) $note), 'danger', 'F-29');
+            $ap->candidate->log('لم يُعتمد عرض العمل: '.trim((string) $note), 'Job offer not approved: '.trim((string) $note), 'danger', 'F-29');
             Notify::user($ap->requested_by, "لم تتم الموافقة على عرض {$ap->candidate->name}: {$note}", "The offer for {$ap->candidate->name} was not approved: {$note}", 'cand:'.$ap->candidate_id);
         }
         return $ap;

@@ -33,8 +33,8 @@ class CompanyDetailController extends Controller
         $month = now()->startOfMonth();
         $count = fn (string $table, ?\Closure $w = null) => (int) DB::table($table)->where('company_id', $c->id)->when($w, $w)->count();
         $users = User::with(['roles', 'employee', 'mfa'])->withCount('passkeys')->where('company_id', $c->id)
-            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->whereRaw('lower(email) like ?', ["%{$q}%"])->orWhereRaw('lower(coalesce(name, \'\')) like ?', ["%{$q}%"])
-                ->orWhereHas('employee', fn ($e) => $e->whereRaw('lower(name) like ?', ["%{$q}%"])->orWhereRaw('lower(name_en) like ?', ["%{$q}%"])->orWhere('code', 'ilike', "%{$q}%"))))
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->whereRaw('lower(email) like ?', [\App\Support\Like::of($q)])->orWhereRaw('lower(coalesce(name, \'\')) like ?', [\App\Support\Like::of($q)])
+                ->orWhereHas('employee', fn ($e) => $e->whereRaw('lower(name) like ?', [\App\Support\Like::of($q)])->orWhereRaw('lower(name_en) like ?', [\App\Support\Like::of($q)])->orWhere('code', 'ilike', \App\Support\Like::of($q)))))
             ->orderByDesc('active')->orderBy('email')->limit(500)->get();
         $all = User::where('company_id', $c->id);
         $usage = [

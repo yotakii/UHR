@@ -344,6 +344,8 @@ Route::middleware(['auth', 'fresh', 'portal:hr'])->prefix('hr')->group(function 
     // «اعتماداتي» — قرار التعيين F-31: لصاحب المستوى فقط (التحقق في AppointmentFlow)
     Route::get('/approvals', [ApprovalController::class, 'index']);
     Route::post('/approvals/{id}', [ApprovalController::class, 'decide'])->whereNumber('id');
+    Route::get('/approvals/steps/{stepId}/targets', [ApprovalController::class, 'transferTargets'])->whereNumber('stepId');
+    Route::post('/approvals/steps/{stepId}/transfer', [ApprovalController::class, 'transfer'])->whereNumber('stepId');
 
     // M06 — التعيين والمباشرة (نطاق «الموظفين» للمستخدم: خاصته/فريقه/الكل)
     Route::middleware('perm:employees,view')->group(function () {
@@ -511,9 +513,11 @@ Route::middleware(['auth', 'fresh', 'portal:hr'])->prefix('hr')->group(function 
             Route::post('/{id}/clearance/{section}/sign', [OffboardingController::class, 'signSection'])->whereNumber('id')->where('section', '[a-z0-9_]+');
             Route::post('/{id}/clearance/{section}/{item}', [OffboardingController::class, 'markItem'])->whereNumber('id')->where(['section' => '[a-z0-9_]+', 'item' => '[a-z0-9_]+']);
             Route::post('/{id}/successor', [OffboardingController::class, 'successor'])->whereNumber('id');
+            Route::post('/{id}/cancel', [OffboardingController::class, 'cancel'])->whereNumber('id');
         });
         Route::middleware('perm:employees,edit')->prefix('{id}')->whereNumber('id')->group(function () {
             Route::post('/interview', [OffboardingController::class, 'interview']);
+            Route::post('/handover/absent', [OffboardingController::class, 'absentLeaver']);
             Route::post('/withdrawal', [OffboardingController::class, 'withdrawal']);
             Route::put('/handover', [OffboardingController::class, 'handover']);
             Route::post('/exit', [OffboardingController::class, 'exitInterview']);
@@ -752,6 +756,7 @@ Route::middleware(['auth', 'fresh', 'portal:hr'])->prefix('hr/admin')->group(fun
     Route::post('/departments', [AdminDepartmentController::class, 'store'])->middleware('perm:org,edit');
     Route::put('/departments/{id}', [AdminDepartmentController::class, 'update'])->whereNumber('id')->middleware('perm:org,edit');
     Route::get('/chains', [AdminChainController::class, 'index'])->middleware('perm:settings,view');
+    Route::put('/chains-no-manager', [AdminChainController::class, 'noManager'])->middleware('perm:settings,edit');
     Route::put('/chains/{type}', [AdminChainController::class, 'update'])->where('type', '[a-z_]+(:[A-Z0-9-]+)?(_high)?')->middleware('perm:settings,edit');
     Route::delete('/chains/{type}', [AdminChainController::class, 'destroy'])->where('type', '[a-z_]+(:[A-Z0-9-]+)?(_high)?')->middleware('perm:settings,edit');
     Route::put('/chain-rules/{type}', [AdminChainController::class, 'rules'])->where('type', '[a-z_]+')->middleware('perm:settings,edit');

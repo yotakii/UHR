@@ -113,7 +113,10 @@ class TestDataSeeder extends Seeder
         $make = function (array $attrs, string $logo) use ($prov) {
             $c = Company::where('slug', $attrs['slug'])->first();
             if (! $c) { $c = Company::create($attrs); CompanyDefaults::seed($c); } else $c->update($attrs);
-            Tenant::run($c, fn () => self::demoPolicies());
+            Tenant::run($c, function () {
+                self::demoPolicies();
+                Settings::put('accounts', ['pw_enforce' => false] + (Settings::get('accounts') ?? []));   // حسابات التطوير بكلمة مرور قصيرة — بيئة التطوير والاختبارات فقط
+            });
             $prov->setLogo($c, resource_path("logos/{$logo}"));
             return $c;
         };

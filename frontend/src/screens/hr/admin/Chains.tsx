@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, Check, Loader2, Pencil, Plus, Trash2, UserPlus, X }
 import { useL, useLang, bi } from '../../../lib/store'
 import { can, useMe } from '../../../lib/session'
 import { ApiError } from '../../../lib/api'
-import { useChains, useDeleteChain, useSaveChain, useSaveChainRule, type Chain, type ChainLevel, type ChainRule } from '../../../lib/admin'
+import { useChains, useDeleteChain, useSaveChain, useSaveChainRule, useSaveNoManager, type Chain, type ChainLevel, type ChainRule } from '../../../lib/admin'
 import { useLookup } from '../../../lib/codes'
 import { Btn, Field, Modal, PageHead, toast } from '../../../ui/kit'
 
@@ -20,6 +20,8 @@ const INFO: Record<string, { group: 'staff' | 'hiring' | 'exit' | 'pay'; ar: str
   advance: { group: 'pay', ar: 'سلفة على الراتب', en: 'Salary advance' },
   salary_access: { group: 'pay', ar: 'إذن الاطلاع على رواتب الآخرين', en: 'Access to other people’s salaries' },
   internal: { group: 'hiring', ar: 'تقدّم موظف لوظيفة داخلية', en: 'An employee applying for an internal job' },
+  offer: { group: 'hiring', ar: 'اعتماد عرض العمل قبل إرساله للمتقدم', en: 'Approving a job offer before it reaches the applicant' },
+  offer_budget: { group: 'hiring', ar: 'موافقة إضافية حين يتجاوز العرض ميزانية الشاغر', en: 'Extra approval when an offer exceeds the job budget' },
   appointment: { group: 'hiring', ar: 'قرار تعيين موظف جديد', en: 'Decision to hire a new employee' },
   resignation: { group: 'exit', ar: 'طلب استقالة', en: 'Resignation request' },
   termination: { group: 'exit', ar: 'إنهاء عقد موظف', en: 'Ending an employee’s contract' },
@@ -33,11 +35,17 @@ export function Chains() {
   const editable = can(useMe().data, 'settings', 'edit')
   const [edit, setEdit] = useState<Chain | null>(null)
   const [rule, setRule] = useState<Chain | null>(null)
-  const del = useDeleteChain()
+  const del = useDeleteChain(); const noMgr = useSaveNoManager()
   if (!d) return <div className="grid place-items-center py-24"><Loader2 className="animate-spin text-brand" /></div>
   const groups: [string, string][] = [['staff', L('طلبات الموظفين', 'Employee requests')], ['pay', L('الرواتب', 'Pay')], ['hiring', L('التوظيف والتعيين', 'Hiring')], ['exit', L('الخروج والانضباط', 'Exit & discipline')]]
   return <div className="max-w-[1100px] mx-auto space-y-6">
     <PageHead title={L('سلاسل الاعتماد', 'Approval chains')} sub={L('من يعتمد كل نوع من الطلبات، وبأي ترتيب. يسري التعديل على الطلبات الجديدة فقط.', 'Who approves each kind of request, in what order. Changes apply to new requests only.')} />
+    <div className="rounded-2xl border border-line bg-surface p-4 flex flex-wrap items-center gap-3">
+      <div className="flex-1 min-w-[240px]"><div className="font-semibold text-[14px]">{L('موظف بلا مدير مباشر', 'Employee without a direct manager')}</div>
+        <div className="text-[12.5px] text-ink-3">{L('من يعتمد خطوة «المدير المباشر» في طلباته. عند تغيير مدير الموظف أو إدارته تنتقل طلباته المعلّقة إلى المدير الجديد تلقائياً.', 'Who approves the “direct manager” step. When an employee’s manager or department changes, pending requests move to the new manager automatically.')}</div></div>
+      <select className="field !w-auto" disabled={!editable || noMgr.isPending} value={d.no_manager ?? 'head'} onChange={e => noMgr.mutate(e.target.value as 'head' | 'skip', { onSuccess: () => toast(L('حُفظ', 'Saved')) })}>
+        <option value="head">{L('رئيس إدارته', 'The department head')}</option><option value="skip">{L('تخطي الخطوة إلى التالية', 'Skip to the next step')}</option></select>
+    </div>
     {groups.map(([g, title]) => <section key={g}>
       <h2 className="text-[13px] font-semibold text-ink-3 mb-2">{title}</h2>
       <div className="grid [grid-template-columns:repeat(auto-fill,minmax(320px,1fr))] gap-3">{d.data.filter(c => (INFO[c.base ?? c.type]?.group ?? INFO[c.type]?.group ?? 'staff') === g).map(c =>

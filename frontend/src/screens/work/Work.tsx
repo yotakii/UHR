@@ -1,15 +1,16 @@
 import { useState } from 'react'
-import { CalendarClock, Check, CheckCircle2, Coins, Gauge, Loader2, MessageSquare, Pencil, Plus, Search, Settings2, Target, Undo2, X } from 'lucide-react'
+import { CalendarClock, Check, CheckCircle2, Gauge, HelpCircle, Loader2, MessageSquare, Pencil, Plus, Search, Settings2, Target, Undo2, Users, X } from 'lucide-react'
 import { useL, useLang, bi, fmtDate, fmtDateTime } from '../../lib/store'
 import { ApiError } from '../../lib/api'
-import { setQuery, useRoute } from '../../lib/router'
+import { go, setQuery, useRoute } from '../../lib/router'
 import {
-  achTone, usePointsSettings, useKpis, useRecordKpi, useSaveKpi, useSavePoints, useSaveTask, useTask, useTaskCancel, useTaskComment, useTaskDecide, useTaskProgress, useTasks,
-  type Kpi, type KpiInput, type KpisPage, type PointsCfg, type Priority, type Task, type TaskFilter, type TaskStatus, type TaskView, type TasksPage,
+  achTone, useKpis, useRecordKpi, useSaveKpi, useSaveTask, useTask, useTaskCancel, useTaskComment, useTaskDecide, useTaskProgress, useTasks,
+  type Kpi, type KpiInput, type KpisPage, type Priority, type Task, type TaskFilter, type TaskStatus, type TaskView, type TasksPage,
 } from '../../lib/work'
 import { Badge, Btn, Drawer, Empty, Field, Modal, PageHead, Panel, Progress, Seg, Tabs, toast } from '../../ui/kit'
 import { Sparkline } from '../../ui/viz'
 import { DecisionDialog } from '../../ui/decision'
+import { Assignees, PolicyModal, PRI, PRIORITIES } from './points'
 
 type Tab = TaskView | 'kpis'
 
@@ -30,7 +31,8 @@ export function Work() {
   return <div className="max-w-[1200px] mx-auto space-y-4">
     <PageHead title={L('المهام ومؤشرات الأداء', 'Tasks & KPIs')} sub={L('كلّف المهام وتابع إنجازها، وقِس الأداء بمؤشرات واضحة. الإنجاز يضيف نقاطاً إلى رصيد المكافآت.', 'Assign and follow tasks, and measure performance with clear KPIs. Results add points to the rewards balance.')}
       actions={<div className="flex flex-wrap gap-2">
-        {d?.can.settings && <Btn size="sm" icon={<Coins size={14} />} onClick={() => setPts(true)}>{L('إعدادات النقاط', 'Points settings')}</Btn>}
+        <Btn size="sm" icon={<HelpCircle size={14} />} onClick={() => setPts(true)}>{L('كيف تُحسب النقاط؟', 'How points work')}</Btn>
+        {d?.can.settings && route.page === 'hr' && <Btn size="sm" icon={<Settings2 size={14} />} onClick={() => go('/hr/settings/tasks')}>{L('سياسة المهام', 'Tasks policy')}</Btn>}
         {tab !== 'kpis' && d && (d.can.self || d.can.assign) && <Btn kind="primary" icon={<Plus size={15} />} onClick={() => setForm({ t: null })}>{L('مهمة جديدة', 'New task')}</Btn>}</div>} />
     <Tabs value={tab} onChange={v => setQuery({ tab: v === 'mine' ? undefined : v })} tabs={[
       { v: 'mine', label: L('مهامي', 'My tasks'), count: d?.counts.mine },
@@ -50,18 +52,18 @@ export function Work() {
     </>}
     {form && d && <TaskForm page={d} t={form.t} onClose={() => setForm(null)} />}
     {open && d && <TaskDrawer id={open} onEdit={t => { setOpen(null); setForm({ t }) }} onClose={() => setOpen(null)} />}
-    {pts && <PointsModal onClose={() => setPts(false)} />}
+    {pts && <PolicyModal onClose={() => setPts(false)} />}
   </div>
 }
 
-const PRI: Record<Priority, [string, string, 'neutral' | 'info' | 'warn' | 'danger']> = { low: ['منخفضة', 'Low', 'neutral'], normal: ['عادية', 'Normal', 'info'], high: ['عالية', 'High', 'warn'], urgent: ['عاجلة', 'Urgent', 'danger'] }
 const ST: Record<TaskStatus, [string, string, 'neutral' | 'info' | 'brass' | 'brand' | 'danger']> = { todo: ['جديدة', 'New', 'neutral'], in_progress: ['قيد التنفيذ', 'In progress', 'info'], review: ['بانتظار الاعتماد', 'Awaiting approval', 'brass'], done: ['منجزة', 'Done', 'brand'], cancelled: ['ملغاة', 'Cancelled', 'danger'] }
 
 function TaskCard({ t, team, onOpen }: { t: Task; team: boolean; onOpen: () => void }) {
   const L = useL(); const lang = useLang()
   return <button onClick={onOpen} className="text-start rounded-2xl border border-line bg-surface p-4 hover:border-brand/50 transition-colors flex flex-col gap-2 min-w-0">
     <div className="flex flex-wrap items-center gap-1.5"><Badge tone={ST[t.status][2]}>{L(ST[t.status][0], ST[t.status][1])}</Badge><Badge tone={PRI[t.priority][2]}>{L(PRI[t.priority][0], PRI[t.priority][1])}</Badge>
-      {t.points > 0 && <Badge tone="brand">+{t.points}</Badge>}</div>
+      {t.points > 0 && <Badge tone="brand">+{t.points}</Badge>}{t.late && <Badge tone="danger">{L('سُلّمت متأخرة', 'Delivered late')}</Badge>}
+      {t.group && <Badge><span className="inline-flex items-center gap-1"><Users size={12} />{L('مشتركة', 'Shared')} <span className="num">{t.group.done}/{t.group.total}</span></span></Badge>}</div>
     <div className="font-semibold leading-snug break-words">{t.title}</div>
     {team && t.employee && <div className="text-[12.5px] text-ink-2">{bi(t.employee.name, lang)}</div>}
     {!team && !t.self && t.by && <div className="text-[12.5px] text-ink-3">{L('من', 'From')} {bi(t.by, lang)}</div>}
@@ -77,22 +79,21 @@ function TaskCard({ t, team, onOpen }: { t: Task; team: boolean; onOpen: () => v
 function TaskForm({ page, t, onClose }: { page: TasksPage; t: Task | null; onClose: () => void }) {
   const L = useL(); const lang = useLang()
   const save = useSaveTask(t?.id ?? null)
-  const [v, setV] = useState({ title: t?.title ?? '', description: t?.description ?? '', employee_id: t?.employee?.id ?? page.me ?? 0, priority: t?.priority ?? 'normal' as Priority, due_on: t?.due_on ?? '', kpi_id: t?.kpi?.id ?? null as number | null })
+  const [v, setV] = useState({ title: t?.title ?? '', description: t?.description ?? '', employee_ids: [] as number[], apply_group: false, priority: t?.priority ?? 'normal' as Priority, due_on: t?.due_on ?? '', kpi_id: t?.kpi?.id ?? null as number | null })
   const err = save.error instanceof ApiError ? save.error : null
   return <Modal open onClose={() => !save.isPending && onClose()} width={620} title={t ? L('تعديل المهمة', 'Edit task') : L('مهمة جديدة', 'New task')}
-    footer={<><Btn onClick={onClose}>{L('إلغاء', 'Cancel')}</Btn><Btn kind="primary" disabled={v.title.trim().length < 3 || !v.employee_id || save.isPending}
-      icon={save.isPending ? <Loader2 size={15} className="animate-spin" /> : undefined} onClick={() => save.mutate(v, { onSuccess: () => { toast(L('حُفظت المهمة', 'Task saved')); onClose() } })}>{L('حفظ', 'Save')}</Btn></>}>
+    footer={<><Btn onClick={onClose}>{L('إلغاء', 'Cancel')}</Btn><Btn kind="primary" disabled={v.title.trim().length < 3 || (!t && !v.employee_ids.length) || (page.points.due_required && !v.due_on) || save.isPending}
+      icon={save.isPending ? <Loader2 size={15} className="animate-spin" /> : undefined} onClick={() => save.mutate(v, { onSuccess: () => { toast(v.employee_ids.length > 1 ? L(`عدد الموظفين المكلَّفين: ${v.employee_ids.length}`, `Assigned to ${v.employee_ids.length} employees`) : L('حُفظت المهمة', 'Task saved')); onClose() }, onError: e => toast((e as Error).message) })}>{L('حفظ', 'Save')}</Btn></>}>
     <div className="grid sm:grid-cols-2 gap-3">
       <Field label={L('عنوان المهمة', 'Title')} req className="sm:col-span-2" error={err?.field('title')}><input className="field" value={v.title} maxLength={190} onChange={e => setV({ ...v, title: e.target.value })} /></Field>
       <Field label={L('التفاصيل', 'Details')} className="sm:col-span-2"><textarea className="field min-h-24" value={v.description} maxLength={5000} onChange={e => setV({ ...v, description: e.target.value })} /></Field>
-      {!t && <Field label={L('المكلَّف', 'Assignee')} req error={err?.field('employee_id')}><select className="field" value={v.employee_id || ''} onChange={e => setV({ ...v, employee_id: Number(e.target.value) })}>
-        {page.me && <option value={page.me}>{L('أنا (مهمة خاصة)', 'Me (own task)')}</option>}
-        {page.people.map(p => <option key={p.id} value={p.id}>{lang === 'ar' ? p.ar : p.en} · {p.code}</option>)}</select></Field>}
-      <Field label={L('الأولوية', 'Priority')}><select className="field" value={v.priority} onChange={e => setV({ ...v, priority: e.target.value as Priority })}>
-        {(Object.keys(PRI) as Priority[]).map(p => <option key={p} value={p}>{L(PRI[p][0], PRI[p][1])} (+{page.points.task[p]} {L('نقطة', 'pts')})</option>)}</select></Field>
-      <Field label={L('الموعد النهائي', 'Due date')} error={err?.field('due_on')}><input type="date" className="field" value={v.due_on} onChange={e => setV({ ...v, due_on: e.target.value })} /></Field>
+      {!t && <Assignees people={page.can.assign ? page.people : []} me={page.can.self ? page.me : null} value={v.employee_ids} onChange={x => setV({ ...v, employee_ids: x })} error={err?.field('employee_id')} />}
+      <Field label={L('الأولوية', 'Priority')} hint={bi({ ar: page.points.about[v.priority].ar, en: page.points.about[v.priority].en || page.points.about[v.priority].ar }, lang)}><select className="field" value={v.priority} onChange={e => setV({ ...v, priority: e.target.value as Priority })}>
+        {PRIORITIES.map(p => <option key={p} value={p}>{L(PRI[p][0], PRI[p][1])}{page.points.enabled ? ` (+${page.points.task[p]} ${L('نقطة', 'pts')})` : ''}</option>)}</select></Field>
+      <Field label={L('الموعد النهائي', 'Due date')} req={page.points.due_required} error={err?.field('due_on')}><input type="date" className="field" value={v.due_on} onChange={e => setV({ ...v, due_on: e.target.value })} /></Field>
       {page.kpis.length > 0 && <Field label={L('مرتبطة بمؤشر أداء', 'Linked KPI')}><select className="field" value={v.kpi_id ?? ''} onChange={e => setV({ ...v, kpi_id: e.target.value ? Number(e.target.value) : null })}>
         <option value="">—</option>{page.kpis.map(k => <option key={k.id} value={k.id}>{bi(k, lang)}</option>)}</select></Field>}
+      {t?.group && <label className="sm:col-span-2 flex items-center gap-2 text-[14px]"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={v.apply_group} onChange={e => setV({ ...v, apply_group: e.target.checked })} />{L('تطبيق التعديل على جميع المكلَّفين بهذه المهمة (غير المنجزة)', 'Apply to everyone assigned to this task (not finished)')}</label>}
     </div>
   </Modal>
 }
@@ -111,6 +112,9 @@ function TaskDrawer({ id, onEdit, onClose }: { id: number; onEdit: (t: Task) => 
     {!t ? <div className="grid place-items-center py-16"><Loader2 className="animate-spin text-brand" /></div> : <div className="flex-1 overflow-y-auto p-5 space-y-4">
       <div className="flex flex-wrap gap-1.5"><Badge tone={ST[t.status][2]}>{L(ST[t.status][0], ST[t.status][1])}</Badge><Badge tone={PRI[t.priority][2]}>{L(PRI[t.priority][0], PRI[t.priority][1])}</Badge>
         {t.points > 0 && <Badge tone="brand">{L(`+${t.points} نقطة`, `+${t.points} points`)}</Badge>}</div>
+      {t.status === 'done' && t.late && <p className="rounded-xl border border-danger/40 px-3 py-2 text-[13px]">{t.points_base ? L(`سُلّمت بعد موعدها، فاحتُسب ${t.points} من ${t.points_base} نقاط حسب سياسة المهام.`, `Delivered late: ${t.points} of ${t.points_base} points counted, per the tasks policy.`) : L('سُلّمت بعد موعدها.', 'Delivered late.')}</p>}
+      {t.group && <div className="rounded-xl border border-line"><div className="px-3 py-2 text-[12.5px] text-ink-3 border-b border-line-2">{L('المكلَّفون بهذه المهمة', 'Assigned to this task')} (<span className="num">{t.group.total}</span>)</div>
+        <ul className="divide-y divide-line-2">{t.group.people.map((p, i) => <li key={i} className="px-3 py-2 flex items-center gap-2 text-[13px]"><span className="flex-1">{bi(p.name, lang)}</span>{p.status && <><span className="num text-ink-3">{p.progress}%</span><Badge tone={ST[p.status][2]}>{L(ST[p.status][0], ST[p.status][1])}</Badge></>}</li>)}</ul></div>}
       {t.description && <p className="text-[14px] whitespace-pre-line">{t.description}</p>}
       <div className="grid grid-cols-2 gap-2 text-[13px]">
         <div><span className="text-ink-3">{L('المكلَّف', 'Assignee')}: </span>{t.employee ? bi(t.employee.name, lang) : '—'}</div>
@@ -228,32 +232,5 @@ function RecordModal({ k, onClose }: { k: Kpi; onClose: () => void }) {
       <Field label={L('ملاحظة', 'Note')} className="sm:col-span-2"><input className="field" value={v.note} maxLength={1000} onChange={e => setV({ ...v, note: e.target.value })} /></Field>
       {k.entries.length > 0 && <div className="sm:col-span-2 text-[12.5px] text-ink-3">{L('آخر القيم:', 'Recent:')} {k.entries.slice(0, 6).map(e => `${e.period} (${e.achievement}%)`).join(' · ')}</div>}
     </div>
-  </Modal>
-}
-
-/** إعداد النقاط من الأداء (ملاحظة 61) */
-function PointsModal({ onClose }: { onClose: () => void }) {
-  const L = useL()
-  const { data } = usePointsSettings(true)
-  const save = useSavePoints()
-  const [v, setV] = useState<PointsCfg | null>(null)
-  const c = v ?? data?.data ?? null
-  const num = (val: number, set: (n: number) => void, max = 1000) => <input type="number" min={0} max={max} className="field num" value={val} onChange={e => set(Number(e.target.value))} />
-  return <Modal open onClose={onClose} width={620} title={<span className="flex items-center gap-2"><Settings2 size={17} />{L('النقاط من الأداء', 'Points from performance')}</span>}
-    footer={<>{data && <Btn onClick={() => setV(data.defaults)}>{L('الافتراضي', 'Defaults')}</Btn>}<Btn onClick={onClose}>{L('إغلاق', 'Close')}</Btn>
-      <Btn kind="primary" disabled={!v || save.isPending} onClick={() => v && save.mutate(v, { onSuccess: () => { toast(L('حُفظ', 'Saved')); onClose() }, onError: e => toast((e as Error).message) })}>{L('حفظ', 'Save')}</Btn></>}>
-    {!c ? <Loader2 className="animate-spin text-brand" /> : <div className="space-y-4">
-      <p className="text-[13px] text-ink-3">{L('تُضاف إلى رصيد الموظف في متجر المكافآت مع نقاط الإحالة، مرة واحدة لكل مهمة أو فترة مؤشر أو تقييم.', 'Added to the employee\'s rewards balance along with referral points, once per task, KPI period or review.')}</p>
-      <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={c.enabled} onChange={e => setV({ ...c, enabled: e.target.checked })} />{L('احتساب النقاط من الأداء', 'Award points from performance')}</label>
-      <div><div className="font-semibold text-[13px] mb-2">{L('إنجاز مهمة حسب الأولوية', 'Task done, by priority')}</div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">{(['low', 'normal', 'high', 'urgent'] as Priority[]).map(p => <Field key={p} label={L(PRI[p][0], PRI[p][1])}>{num(c.task[p], n => setV({ ...c, task: { ...c.task, [p]: n } }))}</Field>)}</div>
-        <Field label={L('معامل الإنجاز بعد الموعد (0–1)', 'Late completion factor (0–1)')} className="mt-2 max-w-xs"><input type="number" min={0} max={1} step={0.1} className="field num" value={c.late_factor} onChange={e => setV({ ...c, late_factor: Number(e.target.value) })} /></Field></div>
-      <div><div className="font-semibold text-[13px] mb-2">{L('مؤشرات الأداء الفردية', 'Individual KPIs')}</div>
-        <div className="grid grid-cols-3 gap-2"><Field label={L('تحقيق 100%', '100% achieved')}>{num(c.kpi_met, n => setV({ ...c, kpi_met: n }))}</Field>
-          <Field label={L('تجاوز الهدف', 'Exceeded')}>{num(c.kpi_exceed, n => setV({ ...c, kpi_exceed: n }))}</Field>
-          <Field label={L('نسبة التجاوز %', 'Exceed at %')}>{num(c.exceed_pct, n => setV({ ...c, exceed_pct: n }), 200)}</Field></div></div>
-      <div><div className="font-semibold text-[13px] mb-2">{L('نتيجة التقييم المعتمد', 'Approved review result')}</div>
-        <div className="grid grid-cols-3 gap-2">{(['high', 'mid', 'low'] as const).map(k => <Field key={k} label={k === 'high' ? L('أداء عالٍ', 'High') : k === 'mid' ? L('متوسط', 'Medium') : L('منخفض', 'Low')}>{num(c.review[k], n => setV({ ...c, review: { ...c.review, [k]: n } }), 5000)}</Field>)}</div></div>
-    </div>}
   </Modal>
 }

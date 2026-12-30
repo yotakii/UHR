@@ -26,7 +26,10 @@ class WorkTask extends Model
         \App\Support\Realtime::users([$this->created_by, $assignee], 'work_tasks');
     }
 
-    protected function casts(): array { return ['due_on' => 'date', 'started_at' => 'datetime', 'submitted_at' => 'datetime', 'completed_at' => 'datetime', 'alerted_at' => 'datetime']; }
+    /** كل نسخ المهمة المكلَّف بها أكثر من موظف (ومنها هذه) */
+    public function siblings(): HasMany { return $this->hasMany(self::class, 'group_id', 'group_id')->orderBy('id'); }
+
+    protected function casts(): array { return ['late' => 'boolean', 'due_on' => 'date', 'started_at' => 'datetime', 'submitted_at' => 'datetime', 'completed_at' => 'datetime', 'alerted_at' => 'datetime']; }
     public function employee(): BelongsTo { return $this->belongsTo(Employee::class); }
     public function creator(): BelongsTo { return $this->belongsTo(User::class, 'created_by'); }
     public function kpi(): BelongsTo { return $this->belongsTo(Kpi::class); }

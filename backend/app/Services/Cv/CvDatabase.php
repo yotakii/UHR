@@ -28,9 +28,9 @@ class CvDatabase
         if (isset($f['degree']) && $f['degree'] !== '') $q->where('degree_level', '>=', (int) $f['degree']);
         if (isset($f['years']) && $f['years'] !== '') $q->where('years_exp', '>=', (int) $f['years']);
         if (! empty($f['job'])) $q->where('job_opening_id', (int) $f['job']);
-        if ($city = trim((string) ($f['city'] ?? ''))) $q->where(fn ($w) => $w->where('address', 'ilike', "%{$city}%")->orWhereHas('jobOpening.location', fn ($l) => $l->where('code', $city)));
+        if ($city = trim((string) ($f['city'] ?? ''))) $q->where(fn ($w) => $w->where('address', 'ilike', \App\Support\Like::of($city))->orWhereHas('jobOpening.location', fn ($l) => $l->where('code', $city)));
         if ($t = trim((string) ($f['q'] ?? ''))) {
-            $like = '%'.mb_strtolower($t).'%';
+            $like = \App\Support\Like::of(mb_strtolower($t));
             $q->where(fn ($w) => $w->whereRaw('lower(name) like ?', [$like])->orWhereRaw('lower(coalesce(name_en, \'\')) like ?', [$like])
                 ->orWhereRaw('lower(education::text) like ?', [$like])->orWhereRaw('lower(experience::text) like ?', [$like])
                 ->orWhereHas('jobOpening', fn ($j) => $j->whereRaw('lower(title_ar) like ?', [$like])->orWhereRaw('lower(title_en) like ?', [$like])));
